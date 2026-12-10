@@ -1,0 +1,203 @@
+syntax: glob
+
+tmp/
+
+App_Data/
+*.db
+*.db-wal
+*.db-shm
+
+# Tool generated files
+src/Extend.Software/Web/wwwroot/css/styles.css
+src/Extend.Software/Web/Meta/pages/
+
+### VisualStudio ###
+
+# Tools directory
+.dotnet/
+.packages/
+.tools/
+
+# User-specific files
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build results
+
+artifacts/
+artifacts_stage_1/
+[Dd]ebug/
+[Rr]elease/
+x64/ !eng/common/cross/x64/
+x86/ !eng/common/cross/x86/
+[Bb]in/
+[Oo]bj/
+msbuild.log
+msbuild.err
+msbuild.wrn
+*.binlog
+src/Web/wwwroot/css/styles.css
+
+# Visual Studio 2015
+.vs/
+
+# Visual Studio 2015 Pre-CTP6
+*.sln.ide
+*.ide/
+
+# MSTest test Results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+
+#NUNIT
+*.VisualState.xml
+TestResult.xml
+
+# ReSharper is a .NET coding add-in
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# DotCover is a Code Coverage Tool
+*.dotCover
+
+# NuGet Packages
+*.nuget.props
+*.nuget.targets
+*.nupkg
+**/packages/*
+
+### Windows ###
+
+# Windows image file caches
+Thumbs.db
+ehthumbs.db
+
+# Folder config file
+Desktop.ini
+
+# Recycle Bin used on file shares
+$RECYCLE.BIN/
+
+# Windows Installer files
+*.cab
+*.msi
+*.msm
+*.msp
+
+# Windows shortcuts
+*.lnk
+
+### Linux ###
+
+*~
+
+# KDE directory preferences
+.directory
+
+### OSX ###
+
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Icon must end with two \r
+Icon
+
+# Thumbnails
+._*
+
+# Files that might appear on external disk
+.Spotlight-V100
+.Trashes
+
+# Directories potentially created on remote AFP share
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# vim temporary files
+[._]*.s[a-w][a-z]
+[._]s[a-w][a-z]
+*.un~
+Session.vim
+.netrwhist
+*~
+
+# Private test configuration and binaries.
+config.ps1
+**/IISApplications
+
+
+# Node.js modules
+node_modules/
+
+# Maven build outputs
+target/
+dependency-reduced-pom.xml
+
+# Ignore cache created with the Angular CLI.
+.angular/
+
+# Python Compile Outputs
+
+*.pyc
+*.egg-info/
+/playground/python/**/build
+
+# IntelliJ
+.idea/
+
+# vscode python env files
+.env
+
+# Storage emulator storage files
+**/.azurite/*
+
+# Azure Developer CLI files
+/playground/**/.gitignore
+/playground/**/azure.yaml
+/playground/**/next-steps.md
+*.svclog
+
+# Python virtual environments
+.venv
+
+# Publisher Outputs
+playground/**/publish/
+
+# TypeScript AppHost generated modules
+playground/**/.modules/
+playground/**/dist/
+
+# Verify
+*.received.*
+
+#Aspire CLI
+.aspire/
+
+# Required for polyglot apps
+!playground/polyglot/**/.aspire/
+
+# Release notes automation output
+tools/ReleaseNotes/analysis-output/
+tools/ReleaseNotes/release-notes-*.md
+
+# Extension build artifacts
+extension/dist/
+extension/.localization/
+extension/out/
+extension/node_modules/
+extension/.vscode-test/
+
+# Generated extension localization files (regenerated from XLF during build)
+extension/l10n/bundle.l10n.json
+extension/l10n/bundle.l10n.*.json
+extension/package.nls.*.json
+
+# Playwright CLI artifacts
+.playwright-cli/

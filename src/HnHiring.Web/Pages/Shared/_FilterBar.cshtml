@@ -1,0 +1,32 @@
+@model int
+<section class="filter-bar" aria-label="Comment filters" data-total-comments="@Model">
+    <form id="filter-add-form" class="filter-add-form" autocomplete="off">
+        <div class="filter-input-group">
+            <label class="sr-only" for="filter-pattern-input">Add filter</label>
+            <input id="filter-pattern-input"
+                   type="text"
+                   placeholder="Add filter (e.g. remote, rust, or regex like \b(ny|nyc)\b)…"
+                   spellcheck="false" />
+            <label class="regex-toggle" title="Treat pattern as a regular expression">
+                <input id="filter-regex-input" type="checkbox" />
+                <span>.*</span>
+            </label>
+            <label class="regex-toggle" title="Match case (case-sensitive)">
+                <input id="filter-case-input" type="checkbox" />
+                <span>Aa</span>
+            </label>
+            <button type="submit" class="btn-primary">Add filter</button>
+        </div>
+        <div id="filter-error" class="filter-error" role="alert" hidden></div>
+    </form>
+
+    <div id="filter-pills" class="filter-pills" aria-live="polite"></div>
+
+    <div class="filter-status-row">
+        <span id="filter-summary" class="filter-summary">Showing @Model of @Model comments</span>
+        <div id="filter-bulk-actions" class="filter-bulk-actions" hidden>
+            <button type="button" id="btn-disable-all" class="btn-link">Disable all</button>
+            <button type="button" id="btn-enable-all" class="btn-link">Enable all</button>
+        </div>
+    </div>
+</section>

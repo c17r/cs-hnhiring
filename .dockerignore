@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+**/.git/
+**/.github/
+**/.idea/
+**/tmp/
+**/.vs/
+**/.vscode/
+**/App_Data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+tests/
+Dockerfile
+.dockerignore
+.DS_Store

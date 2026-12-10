@@ -1,0 +1,67 @@
+﻿@page
+@model IndexModel
+
+@if (Model.Thread is null)
+{
+    <section class="empty-state">
+        <h1>No threads synced yet</h1>
+        <p>The background sync is fetching the latest Hacker News "Who is hiring?" thread. Refresh in a few seconds, or run <code>dotnet run -- sync --current</code>.</p>
+    </section>
+}
+else
+{
+    <section class="thread-header">
+        <div class="thread-title-row">
+            <h1>@Model.Thread.Title</h1>
+            @if (!Model.Thread.IsPlaceholder)
+            {
+                <a class="hn-thread-link" href="@Model.Thread.HnUrl" target="_blank" rel="noopener noreferrer">View thread on HN ↗</a>
+            }
+        </div>
+        <div class="thread-meta">
+            <span>@Model.Comments.Count hiring posts</span>
+            <span aria-hidden="true">·</span>
+            <span>Posted <time datetime="@Model.Thread.CreatedAt.ToString("O")">@Model.Thread.CreatedAt.ToString("yyyy-MM-dd")</time></span>
+            @if (Model.Thread.LastFetchedAt.HasValue)
+            {
+                <span aria-hidden="true">·</span>
+                <span>Updated <time class="rel-time" datetime="@Model.Thread.LastFetchedAt.Value.ToString("O")">@Model.Thread.LastFetchedAt.Value.ToString("yyyy-MM-dd HH:mm") UTC</time></span>
+            }
+            @if (Model.Thread.IsLocked)
+            {
+                <span aria-hidden="true">·</span>
+                <span class="status-badge">Locked</span>
+            }
+            @if (Model.IsFallbackToLatest)
+            {
+                <span aria-hidden="true">·</span>
+                <span class="status-badge">Latest available month</span>
+            }
+        </div>
+    </section>
+
+    <partial name="_FilterBar" model="Model.Comments.Count" />
+
+    <section id="comments-list" class="comments-list" aria-label="Job postings">
+        @foreach (var c in Model.Comments)
+        {
+            <article class="c" id="c-@c.Id" data-id="@c.Id">
+                <header class="ch">
+                    <span class="ca">@c.Author</span>
+                    @if (c.IsJobFeed)
+                    {
+                        <span class="c-badge-job">Job Feed</span>
+                    }
+                    <time class="cd local-time" datetime="@c.CreatedAt.ToString("O")" title="@c.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC">@c.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                    <a class="cl" href="@c.HnUrl" target="_blank" rel="noopener noreferrer">HN ↗</a>
+                </header>
+                <div class="cb">@Html.Raw(c.TextHtml)</div>
+            </article>
+        }
+    </section>
+
+    <section id="no-matches" class="empty-state" hidden>
+        <h2>No comments match all active filters</h2>
+        <p>Try disabling or editing one of your active filters above.</p>
+    </section>
+}

@@ -1,0 +1,31 @@
+# Set default behavior to automatically normalize line endings.
+* text=auto eol=lf
+
+# fix some diffs
+*.props text working-tree-encoding=UTF-16LE-BOM
+
+# Collapse these files in PRs by default
+*.xlf linguist-generated=true
+*.lcl linguist-generated=true
+
+*.jpg   binary
+*.png   binary
+*.gif   binary
+*.ico	binary
+
+# Force bash scripts to always use lf line endings so that if a repo is accessed
+# in Unix via a file share from Windows, the scripts will work.
+*.in text eol=lf
+*.sh text eol=lf
+
+# Likewise, force cmd and batch scripts to always use crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.cs text eol=lf diff=csharp
+*.cshtml text eol=lf diff=csharp
+
+# Set linguist language for .h files explicitly based on
+# https://github.com/github/linguist/issues/1626#issuecomment-401442069
+# this only affects the repo's language statistics
+*.h linguist-language=C

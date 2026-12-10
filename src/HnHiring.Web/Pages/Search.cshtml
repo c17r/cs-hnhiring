@@ -1,0 +1,64 @@
+@page
+@model SearchModel
+
+<section class="thread-header">
+    <div class="thread-title-row">
+        @if (string.IsNullOrWhiteSpace(Model.Q))
+        {
+            <h1>Search all stored threads</h1>
+        }
+        else
+        {
+            <h1>Search results for “@Model.Q.Trim()”</h1>
+        }
+    </div>
+    <div class="thread-meta">
+        @if (string.IsNullOrWhiteSpace(Model.Q))
+        {
+            <span>Enter a keyword or phrase in the search bar above to search across all stored months.</span>
+        }
+        else
+        {
+            <span>@Model.Results.Count @(Model.Results.Count == 1 ? "match" : "matches") across all stored threads@(Model.Results.Count >= Model.MaxResults ? $" (capped at {Model.MaxResults})" : "") · Newest first</span>
+        }
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.Q))
+{
+    <partial name="_FilterBar" model="Model.Results.Count" />
+
+    @if (Model.Results.Count == 0)
+    {
+        <section class="empty-state">
+            <h2>No matches found</h2>
+            <p>No stored hiring comments matched “@Model.Q.Trim()”.</p>
+        </section>
+    }
+    else
+    {
+        <section id="comments-list" class="comments-list" aria-label="Search results">
+            @foreach (var r in Model.Results)
+            {
+                <article class="c" id="c-@r.Id" data-id="@r.Id">
+                    <header class="ch">
+                        <a class="ct" href="@r.ThreadPath">@r.ThreadMonthLabel</a>
+                        <span class="ca">@r.Author</span>
+                        @if (r.IsJobFeed)
+                        {
+                            <span class="c-badge-job">Job Feed</span>
+                        }
+                        <time class="cd local-time" datetime="@r.CreatedAt.ToString("O")" title="@r.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC">@r.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                        <a class="cl" href="@r.HnUrl" target="_blank" rel="noopener noreferrer">HN ↗</a>
+                    </header>
+                    <div class="cb">@Html.Raw(r.TextHtml)</div>
+                </article>
+            }
+        </section>
+
+        <section id="no-matches" class="empty-state" hidden>
+            <h2>No search results match all active filters</h2>
+            <p>Try disabling or editing one of your active filters above.</p>
+        </section>
+    }
+}

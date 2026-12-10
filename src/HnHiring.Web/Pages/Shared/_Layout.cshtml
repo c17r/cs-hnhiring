@@ -1,0 +1,80 @@
+﻿@inject ThreadCacheService CacheService
+@{
+    var archive = ViewData["Archive"] as IReadOnlyList<ThreadArchiveItem>
+                  ?? await CacheService.GetArchiveListAsync();
+    var currentThreadId = ViewData["CurrentThreadId"] as long?;
+    var searchQuery = ViewData["SearchQuery"] as string ?? string.Empty;
+    var pageTitle = ViewData["Title"] as string;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(string.IsNullOrEmpty(pageTitle) ? "HN Who's Hiring" : $"{pageTitle} — HN Who's Hiring")</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-inner">
+            <a class="brand" href="/">
+                <span class="brand-badge">Y</span>
+                <span>HN Who's Hiring</span>
+            </a>
+
+            <div class="header-controls">
+                @if (archive.Count > 0)
+                {
+                    <label class="sr-only" for="month-select">Select month</label>
+                    <select id="month-select" class="month-select" aria-label="Browse stored months">
+                        @if (currentThreadId is null)
+                        {
+                            <option value="" selected>Jump to month…</option>
+                        }
+                        @foreach (var yearGroup in archive.GroupBy(a => a.Year))
+                        {
+                            <optgroup label="@yearGroup.Key">
+                                @foreach (var item in yearGroup)
+                                {
+                                    if (currentThreadId == item.Id)
+                                    {
+                                        <option value="@item.NumericPath" selected>@item.MonthName (@item.CommentCount)</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@item.NumericPath">@item.MonthName (@item.CommentCount)</option>
+                                    }
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                }
+
+                <form class="search-form" method="get" action="/search" role="search">
+                    <label class="sr-only" for="global-search">Search all months</label>
+                    <input id="global-search"
+                           name="q"
+                           type="search"
+                           value="@searchQuery"
+                           placeholder="Search all months…"
+                           autocomplete="off" />
+                    <button type="submit">Search</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="container main-content">
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <span>Sorted newest first · Top-level hiring posts only · Filters saved in cookies</span>
+            <a href="https://news.ycombinator.com/submitted?id=whoishiring" target="_blank" rel="noopener noreferrer">whoishiring on HN ↗</a>
+        </div>
+    </footer>
+
+    <script src="~/js/app.js" asp-append-version="true" defer></script>
+</body>
+</html>
