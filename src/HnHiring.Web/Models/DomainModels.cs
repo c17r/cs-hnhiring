@@ -79,6 +79,24 @@ public sealed class SearchResultItem
     public string ThreadMonthLabel => new DateOnly(ThreadYear, ThreadMonth, 1).ToString("MMM yyyy");
 }
 
+public sealed class FlaggedCommentItem
+{
+    public long Id { get; set; }
+    public long ThreadId { get; set; }
+    public string Author { get; set; } = string.Empty;
+    public string TextHtml { get; set; } = string.Empty;
+    public string TextPlain { get; set; } = string.Empty;
+    public long CreatedAtUtc { get; set; }
+    public bool IsVisible { get; set; } = true;
+    public int ThreadYear { get; set; }
+    public int ThreadMonth { get; set; }
+    public string ThreadTitle { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt => DateTimeOffset.FromUnixTimeSeconds(CreatedAtUtc);
+    public string HnUrl => $"https://news.ycombinator.com/item?id={Id}";
+    public string ThreadPath => $"/{ThreadYear}/{ThreadMonth:D2}";
+}
+
 /// <summary>
 /// Filter schema shared between cookie persistence (v1) and future OAuth-backed server sync (v2).
 /// </summary>

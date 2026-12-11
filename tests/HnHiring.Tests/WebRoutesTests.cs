@@ -130,5 +130,18 @@ public sealed class WebRoutesTests : IDisposable
         Assert.Contains("NovCorp", searchHtml);
         Assert.Contains("filter-add-form", searchHtml);
         Assert.DoesNotContain("Willing to relocate", searchHtml);
+
+        // 6. /flagged shows flagged comments with thread title, comment ID, body, and classifier explanation
+        var flaggedRes = await client.GetAsync("/flagged");
+        Assert.Equal(HttpStatusCode.OK, flaggedRes.StatusCode);
+        var flaggedHtml = await flaggedRes.Content.ReadAsStringAsync();
+        Assert.Contains("Ask HN: Who is hiring? (December 2026)", flaggedHtml);
+        Assert.Contains("#1002", flaggedHtml);
+        Assert.Contains("Willing to relocate: Yes", flaggedHtml);
+        Assert.Contains("Willing to relocate: header", flaggedHtml);
+        Assert.DoesNotContain("RustCorp", flaggedHtml);
+
+        var borderlineRes = await client.GetAsync("/flagged?sort=borderline");
+        Assert.Equal(HttpStatusCode.OK, borderlineRes.StatusCode);
     }
 }

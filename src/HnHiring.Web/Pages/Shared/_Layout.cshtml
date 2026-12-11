@@ -11,6 +11,10 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    @if (ViewData["NoIndex"] as bool? == true)
+    {
+        <meta name="robots" content="noindex" />
+    }
     <title>@(string.IsNullOrEmpty(pageTitle) ? "HN Who's Hiring" : $"{pageTitle} — HN Who's Hiring")</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>

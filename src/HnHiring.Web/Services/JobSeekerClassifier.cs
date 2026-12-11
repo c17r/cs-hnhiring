@@ -2,6 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace HnHiring.Web.Services;
 
+public sealed record ClassificationSignal(int Weight, string Label, string? MatchedText);
+
+public sealed record ClassificationExplanation(
+    bool IsJobSeeker,
+    int? Score,
+    string Summary,
+    IReadOnlyList<ClassificationSignal> Signals);
+
 /// <summary>
 /// Identifies "Who wants to be hired?" posts, accidental job-application cover letters,
 /// and low-content noise comments submitted into the monthly "Who is hiring?" thread.
@@ -9,12 +17,19 @@ namespace HnHiring.Web.Services;
 public static partial class JobSeekerClassifier
 {
     private const int MinHiringPostLength = 20;
+    private const int FlagThreshold = 3;
 
-    public static bool IsJobSeeker(string? plainText)
+    public static bool IsJobSeeker(string? plainText) => Explain(plainText).IsJobSeeker;
+
+    public static ClassificationExplanation Explain(string? plainText)
     {
         if (string.IsNullOrWhiteSpace(plainText))
         {
-            return true;
+            return new ClassificationExplanation(
+                true,
+                null,
+                "Empty comment",
+                [new ClassificationSignal(0, "Empty / whitespace only", null)]);
         }
 
         var trimmed = plainText.Trim();
@@ -22,57 +37,88 @@ public static partial class JobSeekerClassifier
         // 0. Trivial noise / placeholder comments (e.g. ".", "India", "Ghana,Ho").
         if (trimmed.Length < MinHiringPostLength)
         {
-            return true;
+            return new ClassificationExplanation(
+                true,
+                null,
+                $"Short noise ({trimmed.Length} chars < {MinHiringPostLength})",
+                [new ClassificationSignal(0, $"Length {trimmed.Length} < {MinHiringPostLength}", trimmed)]);
         }
 
         // 1. Unambiguous cover-letter / accidental reply-to-job-post markers.
-        if (DefiniteCoverLetterRegex().IsMatch(trimmed))
+        var coverLetterMatch = DefiniteCoverLetterRegex().Match(trimmed);
+        if (coverLetterMatch.Success)
         {
-            return true;
+            return new ClassificationExplanation(
+                true,
+                null,
+                "Definite cover-letter / reply match",
+                [new ClassificationSignal(0, "Cover letter / accidental reply", Snippet(coverLetterMatch.Value))]);
         }
 
         var score = 0;
+        var signals = new List<ClassificationSignal>();
 
         // 2. Job-seeker / freelancer signals (weighted so genuine companies who copy
         //    the template or use similar phrases can still be rescued by strong hiring signals).
-        var hasWillingToRelocateHeader = WillingToRelocateHeaderRegex().IsMatch(trimmed);
-        if (hasWillingToRelocateHeader)
+        var relocateHeaderMatch = WillingToRelocateHeaderRegex().Match(trimmed);
+        if (relocateHeaderMatch.Success)
         {
             score += 4;
+            signals.Add(new ClassificationSignal(+4, "Willing to relocate: header", Snippet(relocateHeaderMatch.Value)));
         }
 
-        if (ResumeCvHeaderRegex().IsMatch(trimmed))
+        var resumeCvMatch = ResumeCvHeaderRegex().Match(trimmed);
+        if (resumeCvMatch.Success)
         {
             score += 4;
+            signals.Add(new ClassificationSignal(+4, "Résumé/CV: header", Snippet(resumeCvMatch.Value)));
         }
-        else if (ResumeFieldHeaderRegex().IsMatch(trimmed))
+        else
         {
-            score += 3;
+            var resumeMatch = ResumeFieldHeaderRegex().Match(trimmed);
+            if (resumeMatch.Success)
+            {
+                score += 3;
+                signals.Add(new ClassificationSignal(+3, "Resume/CV: header", Snippet(resumeMatch.Value)));
+            }
         }
 
-        if (SeekingWorkHeaderRegex().IsMatch(trimmed))
+        var seekingHeaderMatch = SeekingWorkHeaderRegex().Match(trimmed);
+        if (seekingHeaderMatch.Success)
         {
             score += 5;
+            signals.Add(new ClassificationSignal(+5, "Seeking work header", Snippet(seekingHeaderMatch.Value)));
         }
 
-        if (AvailableForHireRegex().IsMatch(trimmed))
+        var availableMatch = AvailableForHireRegex().Match(trimmed);
+        if (availableMatch.Success)
         {
             score += 3;
+            signals.Add(new ClassificationSignal(+3, "Available for hire/work", Snippet(availableMatch.Value)));
         }
 
-        if (SeekingWorkPhraseRegex().IsMatch(trimmed))
+        var seekingPhraseMatch = SeekingWorkPhraseRegex().Match(trimmed);
+        if (seekingPhraseMatch.Success)
         {
             score += 3;
+            signals.Add(new ClassificationSignal(+3, "Job-seeking phrase", Snippet(seekingPhraseMatch.Value)));
         }
 
-        if (!hasWillingToRelocateHeader && WillingToRelocateLooseRegex().IsMatch(trimmed))
+        if (!relocateHeaderMatch.Success)
         {
-            score += 1;
+            var looseRelocateMatch = WillingToRelocateLooseRegex().Match(trimmed);
+            if (looseRelocateMatch.Success)
+            {
+                score += 1;
+                signals.Add(new ClassificationSignal(+1, "Willing to relocate", Snippet(looseRelocateMatch.Value)));
+            }
         }
 
-        if (FirstPersonPitchRegex().IsMatch(trimmed))
+        var pitchMatch = FirstPersonPitchRegex().Match(trimmed);
+        if (pitchMatch.Success)
         {
             score += 2;
+            signals.Add(new ClassificationSignal(+2, "First-person pitch", Snippet(pitchMatch.Value)));
         }
 
         // Template triad: Location: + Remote: + Technologies:
@@ -81,30 +127,45 @@ public static partial class JobSeekerClassifier
             && TechnologiesFieldRegex().IsMatch(trimmed))
         {
             score += 2;
+            signals.Add(new ClassificationSignal(+2, "Template triad (Location/Remote/Technologies)", null));
         }
 
         if (score <= 0)
         {
-            return false;
+            return new ClassificationExplanation(false, 0, "No job-seeker signals (score 0)", signals);
         }
 
         // 3. Employer hiring counter-signals.
-        if (ApplicationOrAtsSignalRegex().IsMatch(trimmed))
+        var atsMatch = ApplicationOrAtsSignalRegex().Match(trimmed);
+        if (atsMatch.Success)
         {
             score -= 5;
+            signals.Add(new ClassificationSignal(-5, "Employer apply/ATS signal", Snippet(atsMatch.Value)));
         }
 
-        if (StrongHiringSignalRegex().IsMatch(trimmed))
+        var strongHiringMatch = StrongHiringSignalRegex().Match(trimmed);
+        if (strongHiringMatch.Success)
         {
             score -= 4;
+            signals.Add(new ClassificationSignal(-4, "Strong hiring signal", Snippet(strongHiringMatch.Value)));
         }
 
-        if (ModerateHiringSignalRegex().IsMatch(trimmed))
+        var moderateHiringMatch = ModerateHiringSignalRegex().Match(trimmed);
+        if (moderateHiringMatch.Success)
         {
             score -= 1;
+            signals.Add(new ClassificationSignal(-1, "Moderate hiring signal", Snippet(moderateHiringMatch.Value)));
         }
 
-        return score >= 3;
+        var isFlagged = score >= FlagThreshold;
+        var summary = $"Score {score:+#;-#;0} (threshold +{FlagThreshold})";
+        return new ClassificationExplanation(isFlagged, score, summary, signals);
+    }
+
+    private static string Snippet(string value)
+    {
+        var singleLine = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return singleLine.Length <= 60 ? singleLine : singleLine[..57] + "…";
     }
 
     // Cover letters / accidental replies posted as top-level comments.

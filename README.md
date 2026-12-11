@@ -25,6 +25,7 @@ A fast, lean **.NET 11 ASP.NET Core** web UI for Hacker News's monthly **"Who is
 | `/{year}/{month}` | Numeric month thread, e.g. `/2026/12` or `/2026/4` (`404` if not stored) |
 | `/{hnThreadId}` | Specific HN thread by ID, e.g. `/50716606` (`404` if not stored) |
 | `/search?q=<query>` | Full-text search across all stored threads |
+| `/flagged` | Read-only review of flagged job-seeker/noise comments with classifier explanations (`?sort=borderline` floats lowest-score items to the top) |
 
 ## Running Locally
 

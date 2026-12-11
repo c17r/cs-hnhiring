@@ -192,4 +192,20 @@ public sealed class JobSeekerClassifierTests
             We at https://www.101ways.com/ are looking for several contractors.
             """));
     }
+
+    [Fact]
+    public void ExplainReturnsScoreAndMatchedSignals()
+    {
+        var exp = JobSeekerClassifier.Explain("""
+            Location: Austin, TX
+            Remote: Yes | REMOTE
+            Willing to relocate: Yes
+            Technologies: C#, .NET
+            """);
+
+        Assert.True(exp.IsJobSeeker);
+        Assert.Equal(5, exp.Score); // +4 Willing to relocate:, +2 triad, -1 | REMOTE
+        Assert.Contains(exp.Signals, s => s.Weight == 4 && s.Label.Contains("Willing to relocate:"));
+        Assert.Contains(exp.Signals, s => s.Weight == -1);
+    }
 }

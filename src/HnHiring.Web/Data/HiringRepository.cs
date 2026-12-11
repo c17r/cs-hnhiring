@@ -325,6 +325,23 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         return rows.AsList();
     }
 
+    public async Task<IReadOnlyList<FlaggedCommentItem>> GetFlaggedCommentsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await connectionFactory.OpenConnectionAsync(ct);
+        var rows = await conn.QueryAsync<FlaggedCommentItem>(
+            new CommandDefinition(
+                """
+                SELECT c.Id, c.ThreadId, c.Author, c.TextHtml, c.TextPlain, c.CreatedAtUtc, c.IsVisible,
+                       t.Year AS ThreadYear, t.Month AS ThreadMonth, t.Title AS ThreadTitle
+                FROM Comments c
+                INNER JOIN Threads t ON t.Id = c.ThreadId
+                WHERE c.IsJobSeeker = 1
+                ORDER BY c.CreatedAtUtc DESC, c.Id DESC;
+                """,
+                cancellationToken: ct));
+        return rows.AsList();
+    }
+
     public async Task<int> UpdateJobSeekerFlagsAsync(IEnumerable<(long Id, bool IsJobSeeker)> updates, CancellationToken ct = default)
     {
         var list = updates.ToList();
