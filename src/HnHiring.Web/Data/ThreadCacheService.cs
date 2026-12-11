@@ -14,17 +14,42 @@ public sealed record CachedThreadView(
 /// Lightweight in-memory cache for lean archive navigation and thread pages.
 /// Invalidated via a single generation counter whenever background sync or moderation updates the store.
 /// </summary>
-public sealed class ThreadCacheService(IMemoryCache cache, HiringRepository repository)
+public sealed class ThreadCacheService(
+    IMemoryCache cache,
+    HiringRepository repository,
+    SqliteConnectionFactory? connectionFactory = null)
 {
     private long _version;
 
     public void InvalidateAll() => Interlocked.Increment(ref _version);
 
-    private long CurrentVersion => Volatile.Read(ref _version);
+    private string CurrentVersionKey
+    {
+        get
+        {
+            var local = Volatile.Read(ref _version);
+            var fileStamp = GetDatabaseFileStamp();
+            return $"{local}:{fileStamp}";
+        }
+    }
+
+    private long GetDatabaseFileStamp()
+    {
+        var path = connectionFactory?.ResolvedPath;
+        if (string.IsNullOrEmpty(path) || path.Contains(":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        var dbTicks = File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
+        var walPath = path + "-wal";
+        var walTicks = File.Exists(walPath) ? File.GetLastWriteTimeUtc(walPath).Ticks : 0;
+        return Math.Max(dbTicks, walTicks);
+    }
 
     public async Task<IReadOnlyList<ThreadArchiveItem>> GetArchiveListAsync(CancellationToken ct = default)
     {
-        var key = $"archive:v{CurrentVersion}";
+        var key = $"archive:v{CurrentVersionKey}";
         if (cache.TryGetValue(key, out IReadOnlyList<ThreadArchiveItem>? cached) && cached is not null)
         {
             return cached;
@@ -41,7 +66,7 @@ public sealed class ThreadCacheService(IMemoryCache cache, HiringRepository repo
 
     public async Task<CachedThreadView?> GetLatestThreadViewAsync(CancellationToken ct = default)
     {
-        var key = $"thread:latest:v{CurrentVersion}";
+        var key = $"thread:latest:v{CurrentVersionKey}";
         if (cache.TryGetValue(key, out CachedThreadView? cached))
         {
             return cached;
@@ -57,7 +82,7 @@ public sealed class ThreadCacheService(IMemoryCache cache, HiringRepository repo
 
     public async Task<CachedThreadView?> GetThreadViewByYearMonthAsync(int year, int month, CancellationToken ct = default)
     {
-        var key = $"thread:ym:{year}:{month}:v{CurrentVersion}";
+        var key = $"thread:ym:{year}:{month}:v{CurrentVersionKey}";
         if (cache.TryGetValue(key, out CachedThreadView? cached))
         {
             return cached;
@@ -73,7 +98,7 @@ public sealed class ThreadCacheService(IMemoryCache cache, HiringRepository repo
 
     public async Task<CachedThreadView?> GetThreadViewByIdAsync(long id, CancellationToken ct = default)
     {
-        var key = $"thread:id:{id}:v{CurrentVersion}";
+        var key = $"thread:id:{id}:v{CurrentVersionKey}";
         if (cache.TryGetValue(key, out CachedThreadView? cached))
         {
             return cached;
@@ -91,7 +116,7 @@ public sealed class ThreadCacheService(IMemoryCache cache, HiringRepository repo
     {
         var comments = await repository.GetVisibleCommentsForThreadAsync(thread.Id, ct);
         var maxUpdated = comments.Count > 0 ? comments.Max(c => c.UpdatedAtUtc) : 0;
-        var raw = $"{thread.Id}:{thread.LastFetchedAtUtc ?? 0}:{thread.IsLocked}:{comments.Count}:{maxUpdated}:{CurrentVersion}";
+        var raw = $"{thread.Id}:{thread.LastFetchedAtUtc ?? 0}:{thread.IsLocked}:{comments.Count}:{maxUpdated}:{CurrentVersionKey}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..16];
         var etag = $"\"hnh-{hash}\"";
         return new CachedThreadView(thread, comments, etag);

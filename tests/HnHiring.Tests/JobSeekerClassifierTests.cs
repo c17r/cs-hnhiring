@@ -69,4 +69,42 @@ public sealed class JobSeekerClassifierTests
 
         Assert.False(JobSeekerClassifier.IsJobSeeker(comment));
     }
+
+    [Fact]
+    public void FlagsSeekingWorkHeaderEvenWithPipeRemote()
+    {
+        const string comment = """
+            SEEKING WORK | Remote (CET / UTC+1) | Async-first
+            Python / Data Engineer & Technical DACH Localization Specialist (10+ yrs).
+            Available immediately for fixed-price sprints or ongoing freelance contracts.
+            Portfolio: https://example.com
+            GitHub: https://github.com/example
+            """;
+
+        Assert.True(JobSeekerClassifier.IsJobSeeker(comment));
+    }
+
+    [Fact]
+    public void FlagsCoverLetterPostedAsTopLevelComment()
+    {
+        const string comment = """
+            Hi James,
+            I came across your Hacker News post and was particularly interested in your vision.
+            I'm based in Egypt and open to a full-time remote contractor arrangement.
+            I've attached my CV for your consideration.
+            Best regards,
+            Youssef
+            """;
+
+        Assert.True(JobSeekerClassifier.IsJobSeeker(comment));
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("India")]
+    [InlineData("Ghana,Ho")]
+    public void FlagsTrivialNoiseComments(string noise)
+    {
+        Assert.True(JobSeekerClassifier.IsJobSeeker(noise));
+    }
 }

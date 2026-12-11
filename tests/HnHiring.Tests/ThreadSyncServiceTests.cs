@@ -85,7 +85,7 @@ public sealed class ThreadSyncServiceTests : IDisposable
         _algoliaClient.Threads[threadId] = new AlgoliaThreadDto(
             threadId, "whoishiring", "Ask HN: Who is hiring? (December 2026)", t0.ToUnixTimeSeconds(),
             [
-                new AlgoliaTopLevelCommentDto(1001, "acme", "Version 1 hiring post", t0.ToUnixTimeSeconds(), "comment")
+                new AlgoliaTopLevelCommentDto(1001, "acme", "Acme Corp | REMOTE | Version 1 hiring post", t0.ToUnixTimeSeconds(), "comment")
             ]);
 
         // Initial fetch at t0 + 10m (comment is 10m old -> unlocked).
@@ -98,37 +98,37 @@ public sealed class ThreadSyncServiceTests : IDisposable
         _algoliaClient.Threads[threadId] = new AlgoliaThreadDto(
             threadId, "whoishiring", "Ask HN: Who is hiring? (December 2026)", t0.ToUnixTimeSeconds(),
             [
-                new AlgoliaTopLevelCommentDto(1001, "acme", "Version 2 hiring post", t0.ToUnixTimeSeconds(), "comment")
+                new AlgoliaTopLevelCommentDto(1001, "acme", "Acme Corp | REMOTE | Version 2 hiring post", t0.ToUnixTimeSeconds(), "comment")
             ]);
         _clock.Set(t0.AddMinutes(30));
         await _sync.SyncThreadAsync(threadId);
         var comments = await _repo.GetVisibleCommentsForThreadAsync(threadId);
-        Assert.Equal("Version 2 hiring post", comments[0].TextPlain);
+        Assert.Equal("Acme Corp | REMOTE | Version 2 hiring post", comments[0].TextPlain);
         Assert.False(comments[0].IsLocked);
 
         // Fetch at t0 + 3 hours -> final update + locks comment (IsLocked = true).
         _algoliaClient.Threads[threadId] = new AlgoliaThreadDto(
             threadId, "whoishiring", "Ask HN: Who is hiring? (December 2026)", t0.ToUnixTimeSeconds(),
             [
-                new AlgoliaTopLevelCommentDto(1001, "acme", "Version 3 final", t0.ToUnixTimeSeconds(), "comment")
+                new AlgoliaTopLevelCommentDto(1001, "acme", "Acme Corp | REMOTE | Version 3 final post", t0.ToUnixTimeSeconds(), "comment")
             ]);
         _clock.Set(t0.AddHours(3));
         await _sync.SyncThreadAsync(threadId);
         comments = await _repo.GetVisibleCommentsForThreadAsync(threadId);
-        Assert.Equal("Version 3 final", comments[0].TextPlain);
+        Assert.Equal("Acme Corp | REMOTE | Version 3 final post", comments[0].TextPlain);
         Assert.True(comments[0].IsLocked);
 
         // Fetch at t0 + 4 hours with changed text -> skipped because comment is locked!
         _algoliaClient.Threads[threadId] = new AlgoliaThreadDto(
             threadId, "whoishiring", "Ask HN: Who is hiring? (December 2026)", t0.ToUnixTimeSeconds(),
             [
-                new AlgoliaTopLevelCommentDto(1001, "acme", "Version 4 should be ignored", t0.ToUnixTimeSeconds(), "comment")
+                new AlgoliaTopLevelCommentDto(1001, "acme", "Acme Corp | REMOTE | Version 4 should be ignored", t0.ToUnixTimeSeconds(), "comment")
             ]);
         _clock.Set(t0.AddHours(4));
         var r4 = await _sync.SyncThreadAsync(threadId);
         Assert.Equal(1, r4.SkippedLockedComments);
         comments = await _repo.GetVisibleCommentsForThreadAsync(threadId);
-        Assert.Equal("Version 3 final", comments[0].TextPlain);
+        Assert.Equal("Acme Corp | REMOTE | Version 3 final post", comments[0].TextPlain);
 
         // Advance past 14 days -> final fetch locks thread; next fetch skips Algolia completely!
         _clock.Set(t0.AddDays(15));
