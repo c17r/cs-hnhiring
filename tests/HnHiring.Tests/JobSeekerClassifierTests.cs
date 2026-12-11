@@ -107,4 +107,89 @@ public sealed class JobSeekerClassifierTests
     {
         Assert.True(JobSeekerClassifier.IsJobSeeker(noise));
     }
+
+    [Fact]
+    public void DoesNotFlagSecondPersonEmployerCopyOrHiringManagerPitch()
+    {
+        // Amazon hiring manager: "willing to relocate" + "I am looking for a strong Systems Engineer"
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Amazon.com - Seattle WA - No remote, but willing to relocate based on experience.
+            I am looking for a strong Systems Engineer for our growing team.
+            """));
+
+        // 2nd-person employer copy ("if you're looking for a job", "you've been looking for a job", "are you looking for a job")
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            PredPol. We make a web app for police departments.
+            Rails devs, iOS apps, please email me if you're looking for a job. jobs@predpol.com
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Madison, WI, USA - Linux Operator (fulltime, no remote)
+            You've been looking for a job where you're free to choose the right tech for the problem at hand.
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Spellbrush | Anime AI researcher | San Francisco OR Tokyo
+            Otaku looking for a job in AI are welcome to ping jobs@spellbrush.com
+            """));
+
+        // Employer asking applicants to send a resume/CV
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Vial | Software Engineers | South America REMOTE | Full Time Contractor
+            If you're interested, please email me directly and be sure to include a copy of your resume/CV:
+            Alison Cheung, Talent Specialist | alison@vial.com
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Looking for a CTO / Tech Lead
+            Looking for someone who is based in the US and can build engineering teams.
+            CV: elizaveta.brovko@ngrs.com
+            """));
+    }
+
+    [Fact]
+    public void DoesNotFlagEmployersUsingTemplateOrMidSentenceSeekingWorkPhrases()
+    {
+        // Company using template fields with clear employer signals (Careforce AI / SoundCloud / interviewing.io / RightScale)
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Careforce AI | Senior Fullstack Engineer | REMOTE (US)
+            Location: Remote (US) Remote: Yes (US Only) Willing to relocate: No Technologies: Python, React
+            Résumé/CV: https://www.ycombinator.com/companies/helpcare-ai/jobs/123 Email: Apply via link above
+            We are looking for a Senior Fullstack Engineer to be a foundational member of our team.
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Location: NYC Engineer, Mobile Apps
+            Willing to Relocate: Yes
+            To Apply: http://soundcloud.com/jobs/2014-05-27-engineer-mobile-apps
+            SoundCloud is looking for an experienced engineer.
+            Responsibilities:
+            Building mobile apps.
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            interviewing.io is looking for a back-end engineer.
+            Location: SF
+            Remote: OK
+            Willing to relocate: Yup!
+            Resume: No, thanks
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Company: Whil Concepts Inc.
+            Location: San Francisco, CA
+            Remote: ONSITE
+            Willing to relocate: Depending on candidate
+            Technologies: Scala and Looker
+            Résumé/CV: Please send resume to diana@whil.com
+            """));
+
+        // Mid-sentence "seeking work-life balance", "seeking contract work", "Seeking contract python developer"
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Corgi (YC 24) | Golang/Full-Stack Engineer | In-Office | SF | Full-Time
+            This isn't a role for those seeking work-life balance.
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Pulsara | Bozeman, MT | Full Time | Senior Android Engineer | Onsite or Remote
+            We have an open position for an experienced senior-level Android engineer seeking work in communications.
+            """));
+        Assert.False(JobSeekerClassifier.IsJobSeeker("""
+            Seeking contract python developer - Python/django | Remote from UK
+            We at https://www.101ways.com/ are looking for several contractors.
+            """));
+    }
 }

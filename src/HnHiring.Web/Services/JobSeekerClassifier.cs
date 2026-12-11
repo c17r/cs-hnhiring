@@ -25,19 +25,37 @@ public static partial class JobSeekerClassifier
             return true;
         }
 
-        // 1. Definite template, freelancer/seeking-work, or cover-letter markers
-        //    that legitimate hiring employers do not write.
-        if (DefiniteTemplateMarkerRegex().IsMatch(trimmed)
-            || DefiniteSeekingWorkRegex().IsMatch(trimmed)
-            || DefiniteCoverLetterRegex().IsMatch(trimmed))
+        // 1. Unambiguous cover-letter / accidental reply-to-job-post markers.
+        if (DefiniteCoverLetterRegex().IsMatch(trimmed))
         {
             return true;
         }
 
         var score = 0;
 
-        // 2. Strong job-seeker signals.
-        if (ResumeFieldHeaderRegex().IsMatch(trimmed))
+        // 2. Job-seeker / freelancer signals (weighted so genuine companies who copy
+        //    the template or use similar phrases can still be rescued by strong hiring signals).
+        var hasWillingToRelocateHeader = WillingToRelocateHeaderRegex().IsMatch(trimmed);
+        if (hasWillingToRelocateHeader)
+        {
+            score += 4;
+        }
+
+        if (ResumeCvHeaderRegex().IsMatch(trimmed))
+        {
+            score += 4;
+        }
+        else if (ResumeFieldHeaderRegex().IsMatch(trimmed))
+        {
+            score += 3;
+        }
+
+        if (SeekingWorkHeaderRegex().IsMatch(trimmed))
+        {
+            score += 5;
+        }
+
+        if (AvailableForHireRegex().IsMatch(trimmed))
         {
             score += 3;
         }
@@ -47,9 +65,9 @@ public static partial class JobSeekerClassifier
             score += 3;
         }
 
-        if (WillingToRelocateLooseRegex().IsMatch(trimmed))
+        if (!hasWillingToRelocateHeader && WillingToRelocateLooseRegex().IsMatch(trimmed))
         {
-            score += 2;
+            score += 1;
         }
 
         if (FirstPersonPitchRegex().IsMatch(trimmed))
@@ -57,7 +75,7 @@ public static partial class JobSeekerClassifier
             score += 2;
         }
 
-        // Template-like triad: Location: + Remote: + Technologies: (common in both threads, weak signal alone)
+        // Template triad: Location: + Remote: + Technologies:
         if (LocationFieldRegex().IsMatch(trimmed)
             && RemoteFieldRegex().IsMatch(trimmed)
             && TechnologiesFieldRegex().IsMatch(trimmed))
@@ -70,7 +88,12 @@ public static partial class JobSeekerClassifier
             return false;
         }
 
-        // 3. Counter-signals indicating an employer posting a job opening.
+        // 3. Employer hiring counter-signals.
+        if (ApplicationOrAtsSignalRegex().IsMatch(trimmed))
+        {
+            score -= 5;
+        }
+
         if (StrongHiringSignalRegex().IsMatch(trimmed))
         {
             score -= 4;
@@ -78,24 +101,13 @@ public static partial class JobSeekerClassifier
 
         if (ModerateHiringSignalRegex().IsMatch(trimmed))
         {
-            score -= 2;
+            score -= 1;
         }
 
         return score >= 3;
     }
 
-    // Matches "willing to relocate:" (explicit colon red flag), "résumé/cv:", "resume/cv:", or "seeking work:"
-    [GeneratedRegex(@"(?:willing\s+to\s+relocate\s*:|r[eé]sum[eé]\s*/\s*cv\s*:|seeking\s+work\s*:)", RegexOptions.IgnoreCase)]
-    private static partial Regex DefiniteTemplateMarkerRegex();
-
-    // Matches standalone "SEEKING WORK" (e.g. "SEEKING WORK | Remote") or explicit availability-for-hire headers.
-    [GeneratedRegex(
-        @"(?<!\bnot\s+)(?:\bseeking\s+(?:work|freelance(?:\s+work)?|contracts?)\b|" +
-        @"\bavailable\s+(?:immediately\s+)?for\s+(?:fixed[- ]?price|freelance|contract|hire|work)\b)",
-        RegexOptions.IgnoreCase)]
-    private static partial Regex DefiniteSeekingWorkRegex();
-
-    // Matches job-application cover letters accidentally posted as top-level comments.
+    // Cover letters / accidental replies posted as top-level comments.
     [GeneratedRegex(
         @"(?:\battached\s+my\s+(?:cv|r[eé]sum[eé])\b|" +
         @"\bmy\s+(?:cv|r[eé]sum[eé])\s+for\s+your\s+consideration\b|" +
@@ -104,18 +116,46 @@ public static partial class JobSeekerClassifier
         RegexOptions.IgnoreCase)]
     private static partial Regex DefiniteCoverLetterRegex();
 
-    // Matches "Resume:" / "Résumé:" / "CV:" at start of a line (not "send your resume:")
-    [GeneratedRegex(@"(?:^|\n)\s*(?:r[eé]sum[eé]|cv)\s*:", RegexOptions.IgnoreCase)]
+    // "Willing to relocate:" template field, excluding employer phrasing like "depends/depending on (the) candidate".
+    [GeneratedRegex(
+        @"\bwilling\s+to\s+relocate\s*:(?!\s*[^\n]{0,30}\bdepend(?:s|ing)\s+on\b)",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex WillingToRelocateHeaderRegex();
+
+    // Line-leading "Résumé/CV:" template field, excluding employer application links/instructions/emails.
+    [GeneratedRegex(
+        @"(?:^|\n)\s*r[eé]sum[eé]\s*/\s*cv\s*:(?!\s*(?:please\s+)?send\b|\s*apply\b|\s*[^\s@]+@[^\s@]+\.[^\s@]+|\s*https?://\S*/jobs\b)",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex ResumeCvHeaderRegex();
+
+    // Line-leading "Resume:" / "CV:" field, excluding employer emails, "No, thanks", "optional", or "send..."
+    [GeneratedRegex(
+        @"(?:^|\n)\s*(?:r[eé]sum[eé]|cv)\s*:(?!\s*(?:(?:please\s+)?send\b|no[,\s]+thanks\b|not\s+required\b|optional\b|[^\s@]+@[^\s@]+\.[^\s@]+|https?://\S*/jobs\b))",
+        RegexOptions.IgnoreCase)]
     private static partial Regex ResumeFieldHeaderRegex();
 
-    // Matches explicit job-seeking phrases while excluding "we are looking for..."
+    // Line-leading "SEEKING WORK" / "SEEKING FREELANCE" header or explicit "seeking work:" field
+    // (avoids mid-sentence employer copy like "seeking work-life balance", "engineer seeking work in...", or "Seeking contract python developer").
     [GeneratedRegex(
-        @"(?<!\b(?:we\s+are|we're|we\u2019re|team\s+is|company\s+is|currently\s+hiring|are)\s+)" +
-        @"\b(?:seeking\s+(?:employment|a\s+(?:new\s+|full[- ]?time\s+|remote\s+)?(?:role|position|job|opportunity))|" +
-        @"looking\s+for\s+(?:work|a\s+(?:new\s+|full[- ]?time\s+|remote\s+)?(?:role|position|job|opportunity)|my\s+next\s+(?:role|opportunity|gig))|" +
+        @"(?:(?:^|\n)\s*seeking\s+(?:work(?!-life)|freelance(?:\s+work)?)\b|\bseeking\s+work\s*:)",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex SeekingWorkHeaderRegex();
+
+    // Explicit freelancer / candidate availability statements.
+    [GeneratedRegex(
+        @"(?<!\bnot\s+)\bavailable\s+(?:immediately\s+)?for\s+(?:fixed[- ]?price|freelance|contract|hire|work)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex AvailableForHireRegex();
+
+    // First-person job-seeking phrases while avoiding 2nd-person employer copy.
+    [GeneratedRegex(
+        @"(?:\b(?:i\s+am|i'm|i\u2019m)\s+(?:currently\s+|actively\s+)?(?:seeking|looking\s+for)\s+(?:work(?!-life)|employment|contracts?\b|a\s+(?:new\s+|full[- ]?time\s+|remote\s+)?(?:role|position|job|opportunity)|my\s+next\s+(?:role|opportunity|gig|job))\b|" +
+        @"\blooking\s+for\s+my\s+next\s+(?:role|opportunity|gig|job)\b|" +
+        @"(?<!\b(?:you're|you\u2019re|you\s+are|are\s+you|you've\s+been|you\u2019ve\s+been|if\s+you're|if\s+you\u2019re)\s+)" +
+        @"\b(?:seeking\s+employment|" +
         @"open\s+to\s+(?:work|new\s+(?:roles|opportunities)|a\s+(?:full[- ]?time\s+)?(?:remote\s+)?(?:role|position|contractor))|" +
         @"available\s+for\s+new\s+roles|" +
-        @"job\s+seeker)\b",
+        @"job\s+seeker)\b)",
         RegexOptions.IgnoreCase)]
     private static partial Regex SeekingWorkPhraseRegex();
 
@@ -124,7 +164,6 @@ public static partial class JobSeekerClassifier
 
     [GeneratedRegex(
         @"\b(?:my\s+(?:r[eé]sum[eé]|cv|portfolio)|" +
-        @"i\s+am\s+looking\s+for|i'm\s+looking\s+for|i\u2019m\s+looking\s+for|" +
         @"(?:i\s+am|i'm|i\u2019m)\s+based\s+in\s+[^.\n]{2,40}\band\s+open\s+to)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex FirstPersonPitchRegex();
@@ -138,15 +177,27 @@ public static partial class JobSeekerClassifier
     [GeneratedRegex(@"(?:^|\n)\s*technologies\s*:", RegexOptions.IgnoreCase)]
     private static partial Regex TechnologiesFieldRegex();
 
+    // Unmistakable employer application instructions, company headers, ATS links, or recruiting emails.
     [GeneratedRegex(
-        @"\b(?:we\s+are\s+hiring|we're\s+hiring|we\u2019re\s+hiring|is\s+hiring|now\s+hiring|" +
-        @"apply\s+(?:here|at|now|via|online)|apply\s*:|open\s+(?:roles|positions)|" +
-        @"join\s+our\s+team|careers\s+page|hiring\s+for)\b",
+        @"(?:(?:^|\n)\s*(?:company|positions|to\s+apply)\s*:|" +
+        @"\bapply\s+(?:here|at|now|via|on|through|online|for\s+the\s+position)\b|\bapply\s*:|" +
+        @"\b(?:please\s+)?send\s+(?:your\s+)?(?:r[eé]sum[eé]|cv)\b|" +
+        @"\b(?:jobs|careers|hiring|recruiting|apply)@|" +
+        @"https?://[^\s)]*(?:/jobs\b|/careers\b|ycombinator\.com/companies/[^\s)]+/jobs|workable\.com|bamboohr\.com|greenhouse\.io|lever\.co|ashbyhq\.com|jobscore\.com))",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex ApplicationOrAtsSignalRegex();
+
+    // Clear employer hiring language.
+    [GeneratedRegex(
+        @"\b(?:we\s+are\s+hiring|we're\s+hiring|we\u2019re\s+hiring|is\s+hiring|now\s+hiring|hiring\s+for|" +
+        @"we\s+are\s+looking\s+for|we're\s+looking\s+for|we\u2019re\s+looking\s+for|is\s+looking\s+for\s+(?:a|an)\b|" +
+        @"open\s+(?:roles|positions|position\s+for)|join\s+our\s+team|careers\s+page|" +
+        @"job\s+description|looking\s+for\s+someone\s+who|responsibilities\s*:)",
         RegexOptions.IgnoreCase)]
     private static partial Regex StrongHiringSignalRegex();
 
     [GeneratedRegex(
-        @"(?:\|\s*(?:REMOTE|ONSITE|HYBRID|FULL[- ]?TIME)\b|\b(?:series\s+[a-e]|seed\s+stage|y\s+combinator|yc\s+[sw]\d{2}|compensation\s*:|salary\s*:|equity)\b)",
+        @"(?:\|\s*(?:REMOTE|ONSITE|HYBRID|FULL[- ]?TIME)\b|\b(?:series\s+[a-e]|seed\s+stage|y\s+combinator|yc[- ]backed|yc\s+[swfa]?\d{2}|compensation\s*:|salary\s*:|equity)\b)",
         RegexOptions.IgnoreCase)]
     private static partial Regex ModerateHiringSignalRegex();
 }
