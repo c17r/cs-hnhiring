@@ -208,4 +208,19 @@ public sealed class JobSeekerClassifierTests
         Assert.Contains(exp.Signals, s => s.Weight == 4 && s.Label.Contains("Willing to relocate:"));
         Assert.Contains(exp.Signals, s => s.Weight == -1);
     }
+
+    [Fact]
+    public void FlagsSoloFreelancerServiceSolicitationPitch()
+    {
+        const string comment = """
+            CONTACT: ejajoqoke12@gmail.com. Remote (China), comfortable overlapping US East Coast afternoons/evenings.
+            One-person freight-invoice line-audit practice: I reconcile carrier invoices line by line against your signed rate agreement or tariff.
+            Free five-invoice trial on your real bills: the report is yours to keep either way, pay only if there is recoverable money.
+            """;
+
+        var exp = JobSeekerClassifier.Explain(comment);
+        Assert.True(exp.IsJobSeeker);
+        Assert.Contains(exp.Signals, s => s.Label == "Leading contact email");
+        Assert.Contains(exp.Signals, s => s.Label == "Service/freelancer pitch");
+    }
 }

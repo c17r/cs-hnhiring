@@ -97,6 +97,20 @@ public static partial class JobSeekerClassifier
             signals.Add(new ClassificationSignal(+3, "Available for hire/work", Snippet(availableMatch.Value)));
         }
 
+        var leadingContactMatch = LeadingContactEmailRegex().Match(trimmed);
+        if (leadingContactMatch.Success)
+        {
+            score += 3;
+            signals.Add(new ClassificationSignal(+3, "Leading contact email", Snippet(leadingContactMatch.Value)));
+        }
+
+        var solicitationMatch = ServiceSolicitationRegex().Match(trimmed);
+        if (solicitationMatch.Success)
+        {
+            score += 3;
+            signals.Add(new ClassificationSignal(+3, "Service/freelancer pitch", Snippet(solicitationMatch.Value)));
+        }
+
         var seekingPhraseMatch = SeekingWorkPhraseRegex().Match(trimmed);
         if (seekingPhraseMatch.Success)
         {
@@ -207,6 +221,18 @@ public static partial class JobSeekerClassifier
         @"(?<!\bnot\s+)\bavailable\s+(?:immediately\s+)?for\s+(?:fixed[- ]?price|freelance|contract|hire|work)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex AvailableForHireRegex();
+
+    // Posts opening directly with "CONTACT: email@..." (typical freelancer/solicitation spam, not a hiring header).
+    [GeneratedRegex(@"^\s*contact\s*:\s*[^\s@]+@[^\s@]+\.[^\s@]+", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingContactEmailRegex();
+
+    // Freelancer / B2B service solicitation phrases (free audit/trial on your bills, pay only if, overlapping timezone pitches).
+    [GeneratedRegex(
+        @"(?:\bpay\s+only\s+(?:if|when)\b|" +
+        @"\bfree\s+(?:[a-z0-9-]+\s+){0,2}(?:trial|audit|consultation)\s+(?:on|for)\s+your\b|" +
+        @"\bcomfortable\s+overlapping\b)",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex ServiceSolicitationRegex();
 
     // First-person job-seeking phrases while avoiding 2nd-person employer copy.
     [GeneratedRegex(
