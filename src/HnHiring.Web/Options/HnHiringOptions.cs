@@ -13,8 +13,14 @@ public sealed class HnHiringOptions
     public string Username { get; set; } = "whoishiring";
     public string AlgoliaApiBaseUrl { get; set; } = "https://hn.algolia.com/api/v1/";
 
-    /// <summary>Stop checking a monthly thread once older than this many days.</summary>
-    public int ThreadLockDays { get; set; } = 14;
+    /// <summary>Switch a monthly thread from hourly polling to daily polling once older than this many days.</summary>
+    public int ThreadLockDays { get; set; } = 16;
+
+    /// <summary>Polling interval after ThreadLockDays until DailyPollUntilDays (once a day).</summary>
+    public int DailyPollIntervalHours { get; set; } = 24;
+
+    /// <summary>Permanently lock a monthly thread and stop daily polling once older than this many days.</summary>
+    public int DailyPollUntilDays { get; set; } = 31;
 
     /// <summary>Stop updating a comment once fetched after this many hours.</summary>
     public int CommentLockHours { get; set; } = 2;

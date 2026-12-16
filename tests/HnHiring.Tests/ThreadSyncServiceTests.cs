@@ -25,7 +25,9 @@ public sealed class ThreadSyncServiceTests : IDisposable
         var opts = Microsoft.Extensions.Options.Options.Create(new HnHiringOptions
         {
             DatabasePath = Path.Combine(_tempDir, "sync.db"),
-            ThreadLockDays = 14,
+            ThreadLockDays = 16,
+            DailyPollIntervalHours = 24,
+            DailyPollUntilDays = 31,
             CommentLockHours = 2,
             FastPollWindowDays = 2,
             FastPollIntervalMinutes = 15,
@@ -65,14 +67,23 @@ public sealed class ThreadSyncServiceTests : IDisposable
         Assert.False(_sync.ShouldPollThread(thread, created.AddHours(1).AddMinutes(14)));
         Assert.True(_sync.ShouldPollThread(thread, created.AddHours(1).AddMinutes(15)));
 
-        // Day 5 (between 2 and 14 days): 45 min -> false, 60 min -> true.
+        // Day 5 (between 2 and 16 days): 45 min -> false, 60 min -> true.
         thread.LastFetchedAtUtc = created.AddDays(5).ToUnixTimeSeconds();
         Assert.False(_sync.ShouldPollThread(thread, created.AddDays(5).AddMinutes(45)));
         Assert.True(_sync.ShouldPollThread(thread, created.AddDays(5).AddMinutes(60)));
 
+        // Day 15 (still within 16-day hourly window): 60 min -> true.
+        thread.LastFetchedAtUtc = created.AddDays(15).ToUnixTimeSeconds();
+        Assert.True(_sync.ShouldPollThread(thread, created.AddDays(15).AddMinutes(60)));
+
+        // Day 20 (between 16 and 31 days): daily cadence (23h -> false, 24h -> true).
+        thread.LastFetchedAtUtc = created.AddDays(20).ToUnixTimeSeconds();
+        Assert.False(_sync.ShouldPollThread(thread, created.AddDays(20).AddHours(23)));
+        Assert.True(_sync.ShouldPollThread(thread, created.AddDays(20).AddHours(24)));
+
         // Locked thread -> never poll.
         thread.IsLocked = true;
-        Assert.False(_sync.ShouldPollThread(thread, created.AddDays(6)));
+        Assert.False(_sync.ShouldPollThread(thread, created.AddDays(25)));
     }
 
     [Fact]
@@ -130,8 +141,13 @@ public sealed class ThreadSyncServiceTests : IDisposable
         comments = await _repo.GetVisibleCommentsForThreadAsync(threadId);
         Assert.Equal("Acme Corp | REMOTE | Version 3 final post", comments[0].TextPlain);
 
-        // Advance past 14 days -> final fetch locks thread; next fetch skips Algolia completely!
-        _clock.Set(t0.AddDays(15));
+        // Day 20 (within 16–31d daily window) -> still unlocked.
+        _clock.Set(t0.AddDays(20));
+        var rDay20 = await _sync.SyncThreadAsync(threadId);
+        Assert.False(rDay20.ThreadNowLocked);
+
+        // Advance past 31 days -> final fetch locks thread; next fetch skips Algolia completely!
+        _clock.Set(t0.AddDays(32));
         var callsBeforeLock = _algoliaClient.CallCount;
         var rLock = await _sync.SyncThreadAsync(threadId);
         Assert.True(rLock.ThreadNowLocked);

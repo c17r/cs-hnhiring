@@ -33,11 +33,14 @@ public sealed class ThreadSyncService(
     private readonly HnHiringOptions _options = options.Value;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
+    private int FinalLockDays => Math.Max(_options.ThreadLockDays, _options.DailyPollUntilDays);
+
     /// <summary>
     /// Determines whether a thread is due for an Algolia refresh based on the tiered cadence:
     /// - First FastPollWindowDays (2 days): every FastPollIntervalMinutes (15 min)
-    /// - Until ThreadLockDays (14 days): every SlowPollIntervalMinutes (60 min)
-    /// - After ThreadLockDays: one final check if not yet fetched past cutoff, then locked forever.
+    /// - Until ThreadLockDays (16 days): every SlowPollIntervalMinutes (60 min)
+    /// - Until DailyPollUntilDays (31 days): every DailyPollIntervalHours (24 hours)
+    /// - After DailyPollUntilDays: one final check if not yet fetched past cutoff, then locked forever.
     /// </summary>
     public bool ShouldPollThread(ThreadRecord thread, DateTimeOffset nowUtc)
     {
@@ -52,18 +55,30 @@ public sealed class ThreadSyncService(
         }
 
         var age = nowUtc - thread.CreatedAt;
-        var lockCutoff = TimeSpan.FromDays(_options.ThreadLockDays);
-        if (age > lockCutoff)
+        var finalLockCutoff = TimeSpan.FromDays(FinalLockDays);
+        if (age > finalLockCutoff)
         {
-            // Trigger one final sync if we haven't fetched after the lock cutoff yet, or let SyncThread lock it.
+            // Trigger one final sync if we haven't fetched after the final lock cutoff yet, or let SyncThread lock it.
             return true;
         }
 
         var sinceLastFetch = nowUtc - thread.LastFetchedAt!.Value;
         var fastWindow = TimeSpan.FromDays(_options.FastPollWindowDays);
-        var interval = age <= fastWindow
-            ? TimeSpan.FromMinutes(_options.FastPollIntervalMinutes)
-            : TimeSpan.FromMinutes(_options.SlowPollIntervalMinutes);
+        var slowWindow = TimeSpan.FromDays(_options.ThreadLockDays);
+
+        TimeSpan interval;
+        if (age <= fastWindow)
+        {
+            interval = TimeSpan.FromMinutes(_options.FastPollIntervalMinutes);
+        }
+        else if (age <= slowWindow)
+        {
+            interval = TimeSpan.FromMinutes(_options.SlowPollIntervalMinutes);
+        }
+        else
+        {
+            interval = TimeSpan.FromHours(_options.DailyPollIntervalHours);
+        }
 
         return sinceLastFetch >= interval;
     }
@@ -212,7 +227,8 @@ public sealed class ThreadSyncService(
         {
             var now = timeProvider.GetUtcNow();
             var nowUnix = now.ToUnixTimeSeconds();
-            var threadLockSeconds = _options.ThreadLockDays * 86400L;
+            var finalLockDays = FinalLockDays;
+            var threadLockSeconds = finalLockDays * 86400L;
             var commentLockSeconds = _options.CommentLockHours * 3600L;
 
             var existingThread = await repository.GetThreadByIdAsync(threadId, ct);
@@ -220,7 +236,7 @@ public sealed class ThreadSyncService(
             {
                 if (existingThread.IsLocked)
                 {
-                    return new SyncResult(threadId, existingThread.Title, true, "Thread is locked (>14 days old)", 0, 0, 0, 0, true);
+                    return new SyncResult(threadId, existingThread.Title, true, $"Thread is locked (>{finalLockDays} days old)", 0, 0, 0, 0, true);
                 }
 
                 var isPastCutoff = (nowUnix - existingThread.CreatedAtUtc) > threadLockSeconds;
@@ -230,7 +246,7 @@ public sealed class ThreadSyncService(
                 {
                     await repository.MarkThreadLockedAsync(threadId, existingThread.LastFetchedAtUtc!.Value, ct);
                     cache.InvalidateAll();
-                    return new SyncResult(threadId, existingThread.Title, true, "Thread passed 14-day cutoff; marked locked", 0, 0, 0, 0, true);
+                    return new SyncResult(threadId, existingThread.Title, true, $"Thread passed {finalLockDays}-day cutoff; marked locked", 0, 0, 0, 0, true);
                 }
             }
 

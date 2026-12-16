@@ -30,6 +30,15 @@ public sealed class ThreadSyncBackgroundService(
             return;
         }
 
+        // Re-open any thread previously locked under a shorter cutoff that is still within the active daily-poll window.
+        var finalLockDays = Math.Max(_options.ThreadLockDays, _options.DailyPollUntilDays);
+        var unlockCutoff = timeProvider.GetUtcNow().AddDays(-finalLockDays).ToUnixTimeSeconds();
+        var unlocked = await repository.UnlockThreadsNewerThanAsync(unlockCutoff, stoppingToken);
+        if (unlocked > 0)
+        {
+            logger.LogInformation("Unlocked {Count} thread(s) within the {Days}-day active polling window.", unlocked, finalLockDays);
+        }
+
         // Initial startup sync (current/latest month + active unlocked threads + job feed).
         await RunTickAsync(isStartup: true, stoppingToken);
 

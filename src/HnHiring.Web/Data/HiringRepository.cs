@@ -259,6 +259,16 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
                 cancellationToken: ct));
     }
 
+    public async Task<int> UnlockThreadsNewerThanAsync(long cutoffCreatedAtUtc, CancellationToken ct = default)
+    {
+        await using var conn = await connectionFactory.OpenConnectionAsync(ct);
+        return await conn.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE Threads SET IsLocked = 0 WHERE IsLocked = 1 AND Id > 0 AND CreatedAtUtc >= @Cutoff;",
+                new { Cutoff = cutoffCreatedAtUtc },
+                cancellationToken: ct));
+    }
+
     public async Task<int> UpsertCommentsBatchAsync(IEnumerable<CommentRecord> comments, bool forceOverwriteLocked = false, CancellationToken ct = default)
     {
         var list = comments as IList<CommentRecord> ?? comments.ToList();

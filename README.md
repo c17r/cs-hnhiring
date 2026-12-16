@@ -11,7 +11,7 @@ A fast, lean **.NET 11 ASP.NET Core** web UI for Hacker News's monthly **"Who is
   - Additive (`AND`) matching across enabled filters, individual enable/disable without deleting, inline editing, per-pill match counts, and color-coded highlighting
   - Works on both monthly thread pages and `/search`
 - **Combined sources**:
-  - Monthly `"Ask HN: Who is hiring?"` top-level comments via Algolia (polled every 15 min for the first 2 days, every 60 min until the 14-day thread lock; comments stop updating after 2 hours)
+  - Monthly `"Ask HN: Who is hiring?"` top-level comments via Algolia (polled every 15 min for the first 2 days, every 60 min through day 16, then once a day until day 31; comments stop updating after 2 hours)
   - HN Job Feed (`tags=job`) polled hourly and attached to the matching year/month thread with a **Job Feed** badge
 - **Noise & job-seeker suppression**: Automatically filters out "Who wants to be hired?" posts, accidental cover letters, and trivial noise comments (`IsJobSeeker`), plus manual per-comment suppression (`IsVisible`).
 - **Cross-thread full-text search** via SQLite FTS5 with exact handling for tech terms like `C++`, `C#`, and `.NET`.
@@ -126,7 +126,9 @@ All settings can be configured in `src/HnHiring.Web/appsettings.json` or via env
 | `HnHiring__DatabasePath` | *(OS LocalAppData)* | Path to SQLite file (`/data/hnhiring.db` in Docker) |
 | `HnHiring__Username` | `whoishiring` | HN account scanned for monthly threads |
 | `HnHiring__AlgoliaApiBaseUrl` | `https://hn.algolia.com/api/v1/` | Algolia HN API base URL |
-| `HnHiring__ThreadLockDays` | `14` | Stop polling a monthly thread after this many days |
+| `HnHiring__ThreadLockDays` | `16` | Switch monthly thread from hourly to daily polling after this many days |
+| `HnHiring__DailyPollIntervalHours` | `24` | Daily poll interval after `ThreadLockDays` until `DailyPollUntilDays` |
+| `HnHiring__DailyPollUntilDays` | `31` | Permanently lock a monthly thread and stop daily polling after this many days |
 | `HnHiring__CommentLockHours` | `2` | Stop updating a comment once fetched past this many hours |
 | `HnHiring__FastPollWindowDays` | `2` | Initial window for faster thread polling |
 | `HnHiring__FastPollIntervalMinutes` | `15` | Poll interval during the fast window |
