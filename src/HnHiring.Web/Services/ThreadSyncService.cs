@@ -234,12 +234,12 @@ public sealed class ThreadSyncService(
             var existingThread = await repository.GetThreadByIdAsync(threadId, ct);
             if (!force && existingThread is not null)
             {
-                if (existingThread.IsLocked)
+                var isPastCutoff = (nowUnix - existingThread.CreatedAtUtc) > threadLockSeconds;
+                if (existingThread.IsLocked && isPastCutoff)
                 {
                     return new SyncResult(threadId, existingThread.Title, true, $"Thread is locked (>{finalLockDays} days old)", 0, 0, 0, 0, true);
                 }
 
-                var isPastCutoff = (nowUnix - existingThread.CreatedAtUtc) > threadLockSeconds;
                 var alreadyFetchedAfterCutoff = existingThread.LastFetchedAtUtc.HasValue
                                                 && (existingThread.LastFetchedAtUtc.Value - existingThread.CreatedAtUtc) > threadLockSeconds;
                 if (isPastCutoff && alreadyFetchedAfterCutoff)

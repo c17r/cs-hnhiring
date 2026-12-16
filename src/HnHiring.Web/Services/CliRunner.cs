@@ -274,8 +274,8 @@ public static class CliRunner
     private static void PrintJobSyncResult(string source, JobFeedSyncResult res)
     {
         Console.WriteLine(
-            $"[JOBS] {source}: {res.TotalCandidates} found, {res.UpsertedJobs} upserted, " +
-            $"{res.SkippedLockedJobs} locked/skipped, {res.ThreadsCreated} thread(s) created");
+            $"[JOBS] {source}: {res.TotalCandidates} in window, {res.UpsertedJobs} upserted, " +
+            $"{res.SkippedLockedJobs} already locked/unchanged, {res.ThreadsCreated} thread(s) created");
     }
 
     private static void PrintUsage()

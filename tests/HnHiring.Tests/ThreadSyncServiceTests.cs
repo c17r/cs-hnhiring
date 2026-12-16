@@ -141,9 +141,12 @@ public sealed class ThreadSyncServiceTests : IDisposable
         comments = await _repo.GetVisibleCommentsForThreadAsync(threadId);
         Assert.Equal("Acme Corp | REMOTE | Version 3 final post", comments[0].TextPlain);
 
-        // Day 20 (within 16–31d daily window) -> still unlocked.
+        // Day 20 (within 16–31d daily window) -> still unlocked, and even if IsLocked was previously set
+        // under an older shorter cutoff, SyncThreadAsync self-heals and syncs it!
+        await _repo.MarkThreadLockedAsync(threadId, t0.AddDays(15).ToUnixTimeSeconds());
         _clock.Set(t0.AddDays(20));
         var rDay20 = await _sync.SyncThreadAsync(threadId);
+        Assert.False(rDay20.Skipped);
         Assert.False(rDay20.ThreadNowLocked);
 
         // Advance past 31 days -> final fetch locks thread; next fetch skips Algolia completely!
