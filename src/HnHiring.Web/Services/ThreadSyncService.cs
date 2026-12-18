@@ -415,6 +415,7 @@ public sealed class ThreadSyncService(
             var hits = await algoliaClient.GetJobsByTimeRangeAsync(windowStart.ToUnixTimeSeconds(), windowEnd.ToUnixTimeSeconds(), ct);
             if (hits.Count == 0)
             {
+                await TouchCurrentMonthJobsFetchedAsync(now.UtcDateTime.Year, now.UtcDateTime.Month, nowUnix, ct);
                 return new JobFeedSyncResult(0, 0, 0, 0);
             }
 
@@ -441,12 +442,15 @@ public sealed class ThreadSyncService(
 
             if (toProcess.Count == 0)
             {
+                await TouchCurrentMonthJobsFetchedAsync(now.UtcDateTime.Year, now.UtcDateTime.Month, nowUnix, ct);
                 logger.LogInformation("Algolia job feed: {Total} items checked, all {Skipped} already locked.", candidates.Count, skippedLocked);
                 return new JobFeedSyncResult(candidates.Count, 0, skippedLocked, 0);
             }
 
             var (upserted, threadsCreated) = await UpsertJobCandidatesCoreAsync(
                 toProcess, existingStates, nowUnix, commentLockSeconds, force, ct);
+
+            await TouchCurrentMonthJobsFetchedAsync(now.UtcDateTime.Year, now.UtcDateTime.Month, nowUnix, ct);
 
             logger.LogInformation(
                 "Synced Algolia job feed: {Total} in feed, {Upserted} upserted, {Skipped} locked/skipped, {Threads} thread(s) created.",
@@ -657,11 +661,26 @@ public sealed class ThreadSyncService(
         }
 
         var upserted = await repository.UpsertCommentsBatchAsync(toUpsert, forceOverwriteLocked: force, ct: ct);
-        if (upserted > 0 || threadsCreated > 0)
+        if (threadByMonth.Count > 0)
+        {
+            await repository.UpdateThreadJobsFetchedAtAsync(threadByMonth.Values.Select(t => t.Id), nowUnix, ct);
+        }
+
+        if (upserted > 0 || threadsCreated > 0 || threadByMonth.Count > 0)
         {
             cache.InvalidateAll();
         }
 
         return (upserted, threadsCreated);
+    }
+
+    private async Task TouchCurrentMonthJobsFetchedAsync(int year, int month, long fetchedAtUtc, CancellationToken ct)
+    {
+        var current = await repository.GetThreadByYearMonthAsync(year, month, ct);
+        if (current is not null)
+        {
+            await repository.UpdateThreadJobsFetchedAtAsync([current.Id], fetchedAtUtc, ct);
+            cache.InvalidateAll();
+        }
     }
 }

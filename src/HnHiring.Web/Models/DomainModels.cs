@@ -14,6 +14,7 @@ public sealed class ThreadRecord
     public string Title { get; set; } = string.Empty;
     public long CreatedAtUtc { get; set; }
     public long? LastFetchedAtUtc { get; set; }
+    public long? LastJobsFetchedAtUtc { get; set; }
     public bool IsLocked { get; set; }
 
     public bool IsPlaceholder => Id < 0;
@@ -21,6 +22,25 @@ public sealed class ThreadRecord
     public DateTimeOffset? LastFetchedAt => LastFetchedAtUtc.HasValue
         ? DateTimeOffset.FromUnixTimeSeconds(LastFetchedAtUtc.Value)
         : null;
+    public DateTimeOffset? LastJobsFetchedAt => LastJobsFetchedAtUtc.HasValue
+        ? DateTimeOffset.FromUnixTimeSeconds(LastJobsFetchedAtUtc.Value)
+        : null;
+
+    /// <summary>Most recent sync timestamp across both the monthly thread and the separate HN job feed.</summary>
+    public DateTimeOffset? LastUpdatedAt
+    {
+        get
+        {
+            long? max = (LastFetchedAtUtc, LastJobsFetchedAtUtc) switch
+            {
+                (long a, long b) => Math.Max(a, b),
+                (long a, null) => a,
+                (null, long b) => b,
+                _ => null
+            };
+            return max.HasValue ? DateTimeOffset.FromUnixTimeSeconds(max.Value) : null;
+        }
+    }
 
     public string MonthLabel => new DateOnly(Year, Month, 1).ToString("MMMM yyyy");
     public string NumericPath => $"/{Year}/{Month:D2}";

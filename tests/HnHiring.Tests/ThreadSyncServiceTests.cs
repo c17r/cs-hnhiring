@@ -214,10 +214,19 @@ public sealed class ThreadSyncServiceTests : IDisposable
         Assert.Contains("QuestDB (YC S20)", comments[0].TextHtml);
         Assert.Contains("https://questdb.com/careers/core-database-engineer/", comments[0].TextHtml);
 
-        // Next hourly poll should skip updating item 50807128 because it is locked (> 2h old).
+        // Next hourly poll should skip updating item 50807128 because it is locked (> 2h old),
+        // while still advancing LastJobsFetchedAtUtc / LastUpdatedAt without touching LastFetchedAtUtc.
+        var secondPollTime = jobTime.AddHours(4);
+        _clock.Set(secondPollTime);
         var secondRun = await _sync.SyncJobFeedAsync();
         Assert.Equal(0, secondRun.UpsertedJobs);
         Assert.Equal(1, secondRun.SkippedLockedJobs);
+
+        var updatedThread = await _repo.GetThreadByYearMonthAsync(2026, 12);
+        Assert.NotNull(updatedThread);
+        Assert.Null(updatedThread!.LastFetchedAtUtc);
+        Assert.Equal(secondPollTime.ToUnixTimeSeconds(), updatedThread.LastJobsFetchedAtUtc);
+        Assert.Equal(secondPollTime, updatedThread.LastUpdatedAt);
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider

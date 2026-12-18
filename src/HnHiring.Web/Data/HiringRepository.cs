@@ -27,7 +27,7 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         await using var conn = await connectionFactory.OpenConnectionAsync(ct);
         return await conn.QuerySingleOrDefaultAsync<ThreadRecord>(
             new CommandDefinition(
-                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, IsLocked FROM Threads WHERE Year = @Year AND Month = @Month;",
+                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, LastJobsFetchedAtUtc, IsLocked FROM Threads WHERE Year = @Year AND Month = @Month;",
                 new { Year = year, Month = month },
                 cancellationToken: ct));
     }
@@ -37,7 +37,7 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         await using var conn = await connectionFactory.OpenConnectionAsync(ct);
         return await conn.QuerySingleOrDefaultAsync<ThreadRecord>(
             new CommandDefinition(
-                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, IsLocked FROM Threads WHERE Id = @Id;",
+                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, LastJobsFetchedAtUtc, IsLocked FROM Threads WHERE Id = @Id;",
                 new { Id = id },
                 cancellationToken: ct));
     }
@@ -47,7 +47,7 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         await using var conn = await connectionFactory.OpenConnectionAsync(ct);
         return await conn.QuerySingleOrDefaultAsync<ThreadRecord>(
             new CommandDefinition(
-                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, IsLocked FROM Threads ORDER BY Year DESC, Month DESC LIMIT 1;",
+                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, LastJobsFetchedAtUtc, IsLocked FROM Threads ORDER BY Year DESC, Month DESC LIMIT 1;",
                 cancellationToken: ct));
     }
 
@@ -56,7 +56,7 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         await using var conn = await connectionFactory.OpenConnectionAsync(ct);
         var rows = await conn.QueryAsync<ThreadRecord>(
             new CommandDefinition(
-                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, IsLocked FROM Threads WHERE IsLocked = 0 AND Id > 0 ORDER BY Year DESC, Month DESC;",
+                "SELECT Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, LastJobsFetchedAtUtc, IsLocked FROM Threads WHERE IsLocked = 0 AND Id > 0 ORDER BY Year DESC, Month DESC;",
                 cancellationToken: ct));
         return rows.AsList();
     }
@@ -191,6 +191,18 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
 
             if (placeholderId.HasValue)
             {
+                var placeholderJobsFetched = await conn.ExecuteScalarAsync<long?>(
+                    new CommandDefinition(
+                        "SELECT LastJobsFetchedAtUtc FROM Threads WHERE Id = @PlaceholderId;",
+                        new { PlaceholderId = placeholderId.Value },
+                        transaction: tx,
+                        cancellationToken: ct));
+
+                if (placeholderJobsFetched.HasValue && (!thread.LastJobsFetchedAtUtc.HasValue || placeholderJobsFetched.Value > thread.LastJobsFetchedAtUtc.Value))
+                {
+                    thread.LastJobsFetchedAtUtc = placeholderJobsFetched.Value;
+                }
+
                 // Free the UNIQUE(Year, Month) slot while keeping FK valid during re-parenting.
                 await conn.ExecuteAsync(
                     new CommandDefinition(
@@ -202,11 +214,12 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
                 await conn.ExecuteAsync(
                     new CommandDefinition(
                         """
-                        INSERT INTO Threads (Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, IsLocked)
-                        VALUES (@Id, @Year, @Month, @Title, @CreatedAtUtc, @LastFetchedAtUtc, @IsLocked)
+                        INSERT INTO Threads (Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, LastJobsFetchedAtUtc, IsLocked)
+                        VALUES (@Id, @Year, @Month, @Title, @CreatedAtUtc, @LastFetchedAtUtc, @LastJobsFetchedAtUtc, @IsLocked)
                         ON CONFLICT(Id) DO UPDATE SET
                             Title = excluded.Title,
                             LastFetchedAtUtc = excluded.LastFetchedAtUtc,
+                            LastJobsFetchedAtUtc = COALESCE(excluded.LastJobsFetchedAtUtc, Threads.LastJobsFetchedAtUtc),
                             IsLocked = excluded.IsLocked;
                         """,
                         thread,
@@ -235,11 +248,12 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         await conn.ExecuteAsync(
             new CommandDefinition(
                 """
-                INSERT INTO Threads (Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, IsLocked)
-                VALUES (@Id, @Year, @Month, @Title, @CreatedAtUtc, @LastFetchedAtUtc, @IsLocked)
+                INSERT INTO Threads (Id, Year, Month, Title, CreatedAtUtc, LastFetchedAtUtc, LastJobsFetchedAtUtc, IsLocked)
+                VALUES (@Id, @Year, @Month, @Title, @CreatedAtUtc, @LastFetchedAtUtc, @LastJobsFetchedAtUtc, @IsLocked)
                 ON CONFLICT(Id) DO UPDATE SET
                     Title = excluded.Title,
                     LastFetchedAtUtc = excluded.LastFetchedAtUtc,
+                    LastJobsFetchedAtUtc = COALESCE(excluded.LastJobsFetchedAtUtc, Threads.LastJobsFetchedAtUtc),
                     IsLocked = excluded.IsLocked;
                 """,
                 thread,
@@ -247,6 +261,26 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
                 cancellationToken: ct));
 
         await tx.CommitAsync(ct);
+    }
+
+    public async Task UpdateThreadJobsFetchedAtAsync(IEnumerable<long> threadIds, long fetchedAtUtc, CancellationToken ct = default)
+    {
+        var ids = threadIds.Distinct().ToArray();
+        if (ids.Length == 0) return;
+
+        await using var conn = await connectionFactory.OpenConnectionAsync(ct);
+        await conn.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE Threads
+                SET LastJobsFetchedAtUtc = CASE
+                    WHEN LastJobsFetchedAtUtc IS NULL OR LastJobsFetchedAtUtc < @FetchedAtUtc THEN @FetchedAtUtc
+                    ELSE LastJobsFetchedAtUtc
+                END
+                WHERE Id IN @Ids;
+                """,
+                new { Ids = ids, FetchedAtUtc = fetchedAtUtc },
+                cancellationToken: ct));
     }
 
     public async Task MarkThreadLockedAsync(long threadId, long lastFetchedAtUtc, CancellationToken ct = default)

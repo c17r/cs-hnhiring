@@ -114,6 +114,7 @@ public sealed class SqliteConnectionFactory
                     Title TEXT NOT NULL,
                     CreatedAtUtc INTEGER NOT NULL,
                     LastFetchedAtUtc INTEGER NULL,
+                    LastJobsFetchedAtUtc INTEGER NULL,
                     IsLocked INTEGER NOT NULL DEFAULT 0,
                     UNIQUE(Year, Month)
                 );
@@ -174,6 +175,7 @@ public sealed class SqliteConnectionFactory
             await schemaCmd.ExecuteNonQueryAsync(ct);
 
             await EnsureCommentTypeColumnAsync(conn, ct);
+            await EnsureLastJobsFetchedAtColumnAsync(conn, ct);
 
             _initialized = true;
             _logger?.LogInformation("SQLite database initialized at {DatabasePath}", ResolvedPath);
@@ -210,6 +212,32 @@ public sealed class SqliteConnectionFactory
                 """;
             await migrateCmd.ExecuteNonQueryAsync(ct);
             _logger?.LogInformation("Migrated Comments table: added CommentType column and marked existing rows as 'monthly'.");
+        }
+    }
+
+    private async Task EnsureLastJobsFetchedAtColumnAsync(SqliteConnection conn, CancellationToken ct)
+    {
+        var hasColumn = false;
+        await using (var pragmaCmd = conn.CreateCommand())
+        {
+            pragmaCmd.CommandText = "PRAGMA table_info(Threads);";
+            await using var reader = await pragmaCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (string.Equals(reader.GetString(1), "LastJobsFetchedAtUtc", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasColumn)
+        {
+            await using var migrateCmd = conn.CreateCommand();
+            migrateCmd.CommandText = "ALTER TABLE Threads ADD COLUMN LastJobsFetchedAtUtc INTEGER NULL;";
+            await migrateCmd.ExecuteNonQueryAsync(ct);
+            _logger?.LogInformation("Migrated Threads table: added LastJobsFetchedAtUtc column.");
         }
     }
 }

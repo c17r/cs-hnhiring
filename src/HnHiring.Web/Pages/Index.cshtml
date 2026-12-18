@@ -22,10 +22,10 @@ else
             <span>@Model.Comments.Count hiring posts</span>
             <span aria-hidden="true">·</span>
             <span>Posted <time datetime="@Model.Thread.CreatedAt.ToString("O")">@Model.Thread.CreatedAt.ToString("yyyy-MM-dd")</time></span>
-            @if (Model.Thread.LastFetchedAt.HasValue)
+            @if (Model.Thread.LastUpdatedAt.HasValue)
             {
                 <span aria-hidden="true">·</span>
-                <span>Updated <time class="rel-time" datetime="@Model.Thread.LastFetchedAt.Value.ToString("O")">@Model.Thread.LastFetchedAt.Value.ToString("yyyy-MM-dd HH:mm") UTC</time></span>
+                <span>Updated <time class="rel-time" datetime="@Model.Thread.LastUpdatedAt.Value.ToString("O")" title="@Model.Thread.LastUpdatedAt.Value.ToString("yyyy-MM-dd HH:mm:ss") UTC">@Model.Thread.LastUpdatedAt.Value.ToString("yyyy-MM-dd HH:mm") UTC</time></span>
             }
             @if (Model.Thread.IsLocked)
             {
