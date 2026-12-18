@@ -251,17 +251,17 @@ public sealed class SqliteConnectionFactory
             userVersion = Convert.ToInt64(await verCmd.ExecuteScalarAsync(ct));
         }
 
-        if (userVersion < 1)
+        if (userVersion < 2)
         {
             await using var fixCmd = conn.CreateCommand();
             fixCmd.CommandText = """
                 UPDATE Comments
                 SET UpdatedAtUtc = CreatedAtUtc
-                WHERE UpdatedAtUtc > CreatedAtUtc + 10800;
-                PRAGMA user_version = 1;
+                WHERE UpdatedAtUtc != CreatedAtUtc;
+                PRAGMA user_version = 2;
                 """;
             await fixCmd.ExecuteNonQueryAsync(ct);
-            _logger?.LogInformation("Normalized legacy backfilled UpdatedAtUtc timestamps (schema user_version=1).");
+            _logger?.LogInformation("Normalized legacy poll UpdatedAtUtc timestamps to CreatedAtUtc (schema user_version=2).");
         }
     }
 }

@@ -116,7 +116,7 @@ public sealed class ThreadCacheService(
     private async Task<CachedThreadView> BuildThreadViewAsync(ThreadRecord thread, CancellationToken ct)
     {
         var comments = await repository.GetVisibleCommentsForThreadAsync(thread.Id, ct);
-        long? maxUpdated = comments.Count > 0 ? comments.Max(c => c.UpdatedAtUtc) : null;
+        long? maxUpdated = comments.Count > 0 ? comments.Max(c => Math.Max(c.CreatedAtUtc, c.UpdatedAtUtc)) : null;
         var lastContentUpdatedAt = maxUpdated.HasValue
             ? DateTimeOffset.FromUnixTimeSeconds(maxUpdated.Value)
             : (DateTimeOffset?)null;

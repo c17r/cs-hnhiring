@@ -143,7 +143,7 @@ public sealed class HiringRepositoryTests : IDisposable
                 INSERT INTO Threads (Id, Year, Month, Title, CreatedAtUtc)
                 VALUES (50716606, 2026, 12, 'Ask HN: Who is hiring? (December 2026)', 1796140900);
                 INSERT INTO Comments (Id, ThreadId, Author, TextHtml, TextPlain, CreatedAtUtc, UpdatedAtUtc)
-                VALUES (9001, 50716606, 'legacyco', 'Legacy post', 'Legacy post', 1796150000, 1796150000);
+                VALUES (9001, 50716606, 'legacyco', 'Legacy post', 'Legacy post', 1796150000, 1796154080);
                 """);
         }
 
@@ -157,6 +157,7 @@ public sealed class HiringRepositoryTests : IDisposable
         Assert.Single(comments);
         Assert.Equal(CommentTypes.Monthly, comments[0].CommentType);
         Assert.False(comments[0].IsJobFeed);
+        Assert.Equal(1796150000, comments[0].UpdatedAtUtc);
     }
 
     [Fact]

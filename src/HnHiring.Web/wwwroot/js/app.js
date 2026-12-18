@@ -185,23 +185,31 @@
         }
     }
 
+    const localDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short"
+    });
+
+    const localDateTimeTitleFormatter = new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZoneName: "short"
+    });
+
     function formatLocalTimes() {
         const nodes = document.querySelectorAll("time.local-time[datetime]");
-        if (nodes.length === 0) return;
-
-        const formatter = new Intl.DateTimeFormat(undefined, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-            timeZoneName: "short"
-        });
-
         for (const el of nodes) {
             const ts = Date.parse(el.getAttribute("datetime") || "");
             if (Number.isNaN(ts)) continue;
-            el.textContent = formatter.format(new Date(ts));
+            el.textContent = localDateTimeFormatter.format(new Date(ts));
         }
     }
 
@@ -211,13 +219,15 @@
         for (const el of nodes) {
             const ts = Date.parse(el.getAttribute("datetime") || "");
             if (Number.isNaN(ts)) continue;
+            const date = new Date(ts);
+            el.setAttribute("title", localDateTimeTitleFormatter.format(date));
             const diffSec = Math.max(0, Math.floor((now - ts) / 1000));
             let label;
             if (diffSec < 60) label = "just now";
             else if (diffSec < 3600) label = `${Math.floor(diffSec / 60)}m ago`;
             else if (diffSec < 86400) label = `${Math.floor(diffSec / 3600)}h ago`;
             else if (diffSec < 86400 * 30) label = `${Math.floor(diffSec / 86400)}d ago`;
-            else continue;
+            else label = localDateTimeFormatter.format(date);
             el.textContent = label;
         }
     }
