@@ -215,18 +215,54 @@ public sealed class ThreadSyncServiceTests : IDisposable
         Assert.Contains("https://questdb.com/careers/core-database-engineer/", comments[0].TextHtml);
 
         // Next hourly poll should skip updating item 50807128 because it is locked (> 2h old),
-        // while still advancing LastJobsFetchedAtUtc / LastUpdatedAt without touching LastFetchedAtUtc.
+        // and LastContentUpdatedAt should remain at the job's actual timestamp (not the no-op poll time).
         var secondPollTime = jobTime.AddHours(4);
         _clock.Set(secondPollTime);
         var secondRun = await _sync.SyncJobFeedAsync();
         Assert.Equal(0, secondRun.UpsertedJobs);
         Assert.Equal(1, secondRun.SkippedLockedJobs);
 
-        var updatedThread = await _repo.GetThreadByYearMonthAsync(2026, 12);
-        Assert.NotNull(updatedThread);
-        Assert.Null(updatedThread!.LastFetchedAtUtc);
-        Assert.Equal(secondPollTime.ToUnixTimeSeconds(), updatedThread.LastJobsFetchedAtUtc);
-        Assert.Equal(secondPollTime, updatedThread.LastUpdatedAt);
+        var view = await _cache.GetThreadViewByYearMonthAsync(2026, 12);
+        Assert.NotNull(view);
+        Assert.Equal(jobTime, view!.LastContentUpdatedAt);
+    }
+
+    [Fact]
+    public async Task LastContentUpdatedAtOnlyAdvancesOnNewOrEditedPosts()
+    {
+        await _factory.InitializeAsync();
+        var t0 = _clock.GetUtcNow();
+        const long threadId = 77777;
+
+        _algoliaClient.Threads[threadId] = new AlgoliaThreadDto(
+            threadId, "whoishiring", "Ask HN: Who is hiring? (December 2026)", t0.ToUnixTimeSeconds(),
+            [
+                new AlgoliaTopLevelCommentDto(2001, "acme", "Acme Corp | REMOTE | Senior Engineer", t0.ToUnixTimeSeconds(), "comment")
+            ]);
+
+        // Initial sync 10m after post -> LastContentUpdatedAt is the post's CreatedAt (t0).
+        _clock.Set(t0.AddMinutes(10));
+        await _sync.SyncThreadAsync(threadId);
+        var v1 = await _cache.GetThreadViewByIdAsync(threadId);
+        Assert.Equal(t0, v1!.LastContentUpdatedAt);
+
+        // No-op re-sync 25m later (comment still unlocked, text unchanged) -> LastContentUpdatedAt must NOT advance!
+        _clock.Set(t0.AddMinutes(25));
+        await _sync.SyncThreadAsync(threadId);
+        var v2 = await _cache.GetThreadViewByIdAsync(threadId);
+        Assert.Equal(t0, v2!.LastContentUpdatedAt);
+
+        // Author edits comment at t0 + 40m -> LastContentUpdatedAt advances to t0 + 40m!
+        var editSyncTime = t0.AddMinutes(40);
+        _algoliaClient.Threads[threadId] = new AlgoliaThreadDto(
+            threadId, "whoishiring", "Ask HN: Who is hiring? (December 2026)", t0.ToUnixTimeSeconds(),
+            [
+                new AlgoliaTopLevelCommentDto(2001, "acme", "Acme Corp | REMOTE | Staff Engineer (updated)", t0.ToUnixTimeSeconds(), "comment")
+            ]);
+        _clock.Set(editSyncTime);
+        await _sync.SyncThreadAsync(threadId);
+        var v3 = await _cache.GetThreadViewByIdAsync(threadId);
+        Assert.Equal(editSyncTime, v3!.LastContentUpdatedAt);
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider

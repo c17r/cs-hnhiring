@@ -8,6 +8,7 @@ namespace HnHiring.Web.Data;
 public sealed record CachedThreadView(
     ThreadRecord Thread,
     IReadOnlyList<CommentRecord> Comments,
+    DateTimeOffset? LastContentUpdatedAt,
     string ETag);
 
 /// <summary>
@@ -115,11 +116,14 @@ public sealed class ThreadCacheService(
     private async Task<CachedThreadView> BuildThreadViewAsync(ThreadRecord thread, CancellationToken ct)
     {
         var comments = await repository.GetVisibleCommentsForThreadAsync(thread.Id, ct);
-        var maxUpdated = comments.Count > 0 ? comments.Max(c => c.UpdatedAtUtc) : 0;
-        var raw = $"{thread.Id}:{thread.LastFetchedAtUtc ?? 0}:{thread.LastJobsFetchedAtUtc ?? 0}:{thread.IsLocked}:{comments.Count}:{maxUpdated}:{CurrentVersionKey}";
+        long? maxUpdated = comments.Count > 0 ? comments.Max(c => c.UpdatedAtUtc) : null;
+        var lastContentUpdatedAt = maxUpdated.HasValue
+            ? DateTimeOffset.FromUnixTimeSeconds(maxUpdated.Value)
+            : (DateTimeOffset?)null;
+        var raw = $"{thread.Id}:{thread.IsLocked}:{comments.Count}:{maxUpdated ?? 0}:{CurrentVersionKey}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..16];
         var etag = $"\"hnh-{hash}\"";
-        return new CachedThreadView(thread, comments, etag);
+        return new CachedThreadView(thread, comments, lastContentUpdatedAt, etag);
     }
 
     private static MemoryCacheEntryOptions CacheOptions(bool isLocked) => new()

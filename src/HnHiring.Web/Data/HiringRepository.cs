@@ -314,26 +314,32 @@ public sealed partial class HiringRepository(SqliteConnectionFactory connectionF
         var sql = forceOverwriteLocked
             ? """
               INSERT INTO Comments (Id, ThreadId, Author, TextHtml, TextPlain, CreatedAtUtc, UpdatedAtUtc, IsLocked, IsJobSeeker, IsVisible, CommentType)
-              VALUES (@Id, @ThreadId, @Author, @TextHtml, @TextPlain, @CreatedAtUtc, @UpdatedAtUtc, @IsLocked, @IsJobSeeker, @IsVisible, @CommentType)
+              VALUES (@Id, @ThreadId, @Author, @TextHtml, @TextPlain, @CreatedAtUtc, @CreatedAtUtc, @IsLocked, @IsJobSeeker, @IsVisible, @CommentType)
               ON CONFLICT(Id) DO UPDATE SET
                   ThreadId = excluded.ThreadId,
                   Author = excluded.Author,
                   TextHtml = excluded.TextHtml,
                   TextPlain = excluded.TextPlain,
-                  UpdatedAtUtc = excluded.UpdatedAtUtc,
+                  UpdatedAtUtc = CASE
+                      WHEN Comments.TextHtml != excluded.TextHtml OR Comments.Author != excluded.Author THEN @UpdatedAtUtc
+                      ELSE Comments.UpdatedAtUtc
+                  END,
                   IsLocked = excluded.IsLocked,
                   IsJobSeeker = excluded.IsJobSeeker,
                   CommentType = excluded.CommentType;
               """
             : """
               INSERT INTO Comments (Id, ThreadId, Author, TextHtml, TextPlain, CreatedAtUtc, UpdatedAtUtc, IsLocked, IsJobSeeker, IsVisible, CommentType)
-              VALUES (@Id, @ThreadId, @Author, @TextHtml, @TextPlain, @CreatedAtUtc, @UpdatedAtUtc, @IsLocked, @IsJobSeeker, @IsVisible, @CommentType)
+              VALUES (@Id, @ThreadId, @Author, @TextHtml, @TextPlain, @CreatedAtUtc, @CreatedAtUtc, @IsLocked, @IsJobSeeker, @IsVisible, @CommentType)
               ON CONFLICT(Id) DO UPDATE SET
                   ThreadId = excluded.ThreadId,
                   Author = excluded.Author,
                   TextHtml = excluded.TextHtml,
                   TextPlain = excluded.TextPlain,
-                  UpdatedAtUtc = excluded.UpdatedAtUtc,
+                  UpdatedAtUtc = CASE
+                      WHEN Comments.TextHtml != excluded.TextHtml OR Comments.Author != excluded.Author THEN @UpdatedAtUtc
+                      ELSE Comments.UpdatedAtUtc
+                  END,
                   IsLocked = excluded.IsLocked,
                   IsJobSeeker = excluded.IsJobSeeker,
                   CommentType = excluded.CommentType

@@ -680,7 +680,6 @@ public sealed class ThreadSyncService(
         if (current is not null)
         {
             await repository.UpdateThreadJobsFetchedAtAsync([current.Id], fetchedAtUtc, ct);
-            cache.InvalidateAll();
         }
     }
 }

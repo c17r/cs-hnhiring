@@ -10,6 +10,7 @@ public sealed class IndexModel(ThreadCacheService cache, TimeProvider timeProvid
 {
     public ThreadRecord? Thread { get; private set; }
     public IReadOnlyList<CommentRecord> Comments { get; private set; } = [];
+    public DateTimeOffset? LastContentUpdatedAt { get; private set; }
     public bool IsFallbackToLatest { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(int? year, int? month, long? threadId, CancellationToken ct)
@@ -81,6 +82,7 @@ public sealed class IndexModel(ThreadCacheService cache, TimeProvider timeProvid
 
         Thread = view.Thread;
         Comments = view.Comments;
+        LastContentUpdatedAt = view.LastContentUpdatedAt;
         ViewData["Title"] = view.Thread.MonthLabel;
         ViewData["CurrentThreadId"] = view.Thread.Id;
         return Page();

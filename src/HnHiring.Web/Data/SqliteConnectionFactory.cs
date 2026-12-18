@@ -176,6 +176,7 @@ public sealed class SqliteConnectionFactory
 
             await EnsureCommentTypeColumnAsync(conn, ct);
             await EnsureLastJobsFetchedAtColumnAsync(conn, ct);
+            await NormalizeLegacyUpdatedTimestampsAsync(conn, ct);
 
             _initialized = true;
             _logger?.LogInformation("SQLite database initialized at {DatabasePath}", ResolvedPath);
@@ -238,6 +239,29 @@ public sealed class SqliteConnectionFactory
             migrateCmd.CommandText = "ALTER TABLE Threads ADD COLUMN LastJobsFetchedAtUtc INTEGER NULL;";
             await migrateCmd.ExecuteNonQueryAsync(ct);
             _logger?.LogInformation("Migrated Threads table: added LastJobsFetchedAtUtc column.");
+        }
+    }
+
+    private async Task NormalizeLegacyUpdatedTimestampsAsync(SqliteConnection conn, CancellationToken ct)
+    {
+        long userVersion;
+        await using (var verCmd = conn.CreateCommand())
+        {
+            verCmd.CommandText = "PRAGMA user_version;";
+            userVersion = Convert.ToInt64(await verCmd.ExecuteScalarAsync(ct));
+        }
+
+        if (userVersion < 1)
+        {
+            await using var fixCmd = conn.CreateCommand();
+            fixCmd.CommandText = """
+                UPDATE Comments
+                SET UpdatedAtUtc = CreatedAtUtc
+                WHERE UpdatedAtUtc > CreatedAtUtc + 10800;
+                PRAGMA user_version = 1;
+                """;
+            await fixCmd.ExecuteNonQueryAsync(ct);
+            _logger?.LogInformation("Normalized legacy backfilled UpdatedAtUtc timestamps (schema user_version=1).");
         }
     }
 }
